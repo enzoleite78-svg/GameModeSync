@@ -1,0 +1,184 @@
+<div align="center">
+
+<img src="imagens/icone.svg" width="110" alt="Ícone do GameModeSync" />
+
+# GameModeSync
+
+### Os seus saves iguais em todos os aparelhos.
+
+**PC com Windows · Steam Deck · Nintendo 3DS · Nintendo Switch · RetroArch · cartão R4**
+
+Guarda os saves dos seus jogos e emuladores **na sua própria conta do Google Drive**, mantém tudo igual entre os aparelhos e **nunca troca um save sem guardar o anterior**.
+
+[![Versão](https://img.shields.io/github/v/release/enzoleite78-svg/GameModeSync?include_prereleases&label=vers%C3%A3o&color=14A3A3)](https://github.com/enzoleite78-svg/GameModeSync/releases)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
+![Steam Deck](https://img.shields.io/badge/Steam%20Deck-SteamOS-1A9FFF)
+![Decky](https://img.shields.io/badge/plugin-Decky%20Loader-6E4AFF)
+![Idiomas](https://img.shields.io/badge/idiomas-PT--BR%20%C2%B7%20EN%20%C2%B7%20ES-2FB36B)
+
+[**⬇ Baixar**](https://github.com/enzoleite78-svg/GameModeSync/releases) · [Como funciona](#-como-funciona) · [Aparelhos](#-aparelhos) · [Instalar](#-instalar) · [Segurança dos saves](#-seus-saves-são-sagrados) · [Privacidade](PRIVACIDADE.md)
+
+</div>
+
+---
+
+<p align="center">
+  <img src="imagens/windows-jogos.png" width="49%" alt="GameModeSync no Windows: lista de jogos" />
+  <img src="imagens/steamdeck-jogos.png" width="49%" alt="GameModeSync no Steam Deck: lista de jogos" />
+</p>
+
+## ✨ O que ele faz
+
+Você joga no PC, continua no Steam Deck, passa pelo 3DS... e o save vai junto. Sem copiar arquivo na mão, sem pendrive, sem medo de perder progresso.
+
+- ☁️ **A nuvem é sua.** Os saves ficam no **seu** Google Drive, numa pasta só do GameModeSync (ou numa pasta qualquer: HD externo, Syncthing...). Nenhum servidor nosso no meio.
+- 🔄 **Automático.** Sincroniza sozinho de tempos em tempos e **na hora em que você fecha o emulador**. Quando outro aparelho manda um save novo, os outros ficam sabendo em segundos.
+- 🧠 **Esperto com conflitos.** Se você jogou em dois lugares, ele **pergunta** qual vale. Se cada lado mudou um arquivo diferente, junta os dois sozinho.
+- 🕰️ **Máquina do tempo.** Guarda as **10 últimas versões** de cada jogo na nuvem, mais as que você marcar "para sempre" (com notas, tipo *"antes do chefe final"*). Voltar é um clique.
+- 🛡️ **Cópia antes de trocar.** Antes de mexer num save, o app guarda o anterior no próprio aparelho.
+- 🔎 **Acha os saves sozinho.** Procura emuladores e jogos do PC (com o banco aberto **Ludusavi Manifest**) e as pastas do **EmuDeck** no Steam Deck.
+- ⚡ **Manda só o que mudou.** Saves grandes não sobem inteiros de novo.
+- 🎮 **Feito para jogar.** Plugin no menu "…" do Steam Deck, notificações no Windows, tema claro e escuro, três idiomas.
+
+## 🧩 Aparelhos
+
+| Aparelho | Como conversa com o GameModeSync | O que dá para fazer |
+|---|---|---|
+| 🖥️ **PC com Windows** | App `GameModeSync.exe` (portátil, não precisa instalar) | Tudo: jogos, emuladores, versões, conflitos, servidor da rede de casa |
+| 🎮 **Steam Deck / Linux** | App com janela + **serviço que roda também no Modo Jogo** + **plugin do Decky** | Sincroniza sozinho, ao fechar o emulador e pelo menu "…" (Enviar agora / Baixar agora) |
+| 🔺 **Nintendo 3DS** | App **GameModeHub do 3DS** pela rede de casa (saves exportados pelo **Checkpoint**) | O save vai **direto para a nuvem**; o Azahar/Citra do PC e do Deck baixam de lá. Para jogar no 3DS, você traz o mais novo pelo app |
+| 🔴 **Nintendo Switch** | App **GameModeHub do Switch** pela rede de casa | O save vai **direto para a nuvem** ("Saves do Switch"). Para jogar, traz o mais novo e restaura pelo **JKSV** |
+| 🕹️ **RetroArch** (Switch, celular, Deck...) | A própria **"Sincronização na nuvem"** do RetroArch (WebDAV) apontando para o GameModeSync | Saves e states vão para a nuvem a cada sincronização do RetroArch |
+| 💾 **Cartão R4** (DS) | microSD no **leitor de cartão do PC** | Os saves vão sozinhos para a nuvem ao colocar o cartão. **Pokémon** vão para o **Pokémon Fulldex**, o resto para o **melonDS** |
+| 📱 Android, RG35XXSP... | *em breve* | — |
+
+## 🔁 Como funciona
+
+```mermaid
+flowchart LR
+    PC["🖥️ PC (Windows)"] <--> NUVEM(("☁️ Seu Google Drive<br/>pasta GameModeSync"))
+    DECK["🎮 Steam Deck"] <--> NUVEM
+    PC <-. "rede de casa" .-> N3DS["🔺 3DS"]
+    PC <-. "rede de casa" .-> NSW["🔴 Switch"]
+    PC <-. "WebDAV" .-> RA["🕹️ RetroArch"]
+    PC <-. "leitor de cartão" .-> R4["💾 Cartão R4"]
+```
+
+Cada jogo é uma pasta de saves. O GameModeSync compara **três lados** — o que está neste aparelho, o que está na nuvem e como estavam na última vez que ficaram iguais — e decide:
+
+| Situação | O que o app faz |
+|---|---|
+| Só este aparelho mudou | **Envia** (vira uma versão nova na nuvem) |
+| Só a nuvem mudou | **Baixa** (guarda antes uma cópia do save daqui) |
+| Os dois mudaram, em arquivos diferentes | **Junta** os dois sozinho |
+| Os dois mudaram o mesmo arquivo | **Pergunta** qual vale — nunca escolhe sozinho |
+| O save daqui encolheu muito ou ficou em branco | **Não envia** e avisa (pode ser save corrompido) |
+
+## 🛡️ Seus saves são sagrados
+
+Regras que o app segue sempre, em todos os aparelhos:
+
+1. **Nunca** envia uma pasta vazia nem um save "em branco" por cima de um save com conteúdo.
+2. **Nunca** troca o save com o emulador aberto.
+3. **Sempre** guarda o save anterior antes de trocar (no aparelho e na nuvem).
+4. **Nunca** apaga um monte de saves de uma vez porque um aparelho pediu (cartão formatado, pasta trocada...).
+5. Confere cada arquivo pelo **SHA-256** ao enviar e ao baixar.
+6. Um aparelho com versão mais velha do app **para de sincronizar** até atualizar, para não estragar nada.
+
+<p align="center"><img src="imagens/windows-detalhes.png" width="70%" alt="Detalhes de um jogo: versões, quem enviou, cópias" /></p>
+
+## ⬇ Instalar
+
+Tudo está na página de [**lançamentos**](https://github.com/enzoleite78-svg/GameModeSync/releases).
+
+<details open>
+<summary><b>🖥️ Windows</b></summary>
+
+1. Baixe o `GameModeSync.exe` e abra (não precisa instalar; o Windows pode avisar por ser um programa novo).
+2. Em **Configurações → Onde guardar**, entre no **Google Drive**.
+3. Clique em **🔍 Procurar jogos neste PC** ou **+ Adicionar jogo**.
+
+O próprio app avisa quando tem versão nova.
+</details>
+
+<details open>
+<summary><b>🎮 Steam Deck (SteamOS / Linux)</b></summary>
+
+1. No **Modo Desktop**, baixe o `GameModeSync-SteamDeck.tar.gz` e extraia.
+2. Dentro da pasta: botão direito → **Abrir terminal aqui** → digite `bash instalar.sh`.
+3. Abra o **GameModeSync** pelo menu de aplicativos e entre no Google Drive com a **mesma conta** do PC.
+4. Os jogos que vieram do PC aparecem como *"não está neste aparelho"*: clique em **Ligar a uma pasta deste aparelho** e escolha a pasta sugerida (★).
+
+A instalação cria o atalho no menu e um serviço do usuário que deixa o GameModeSync rodando **também no Modo Jogo**. Não pede senha de administrador.
+
+**Plugin do Decky:** Decky → Configurações → Desenvolvedor → **Instalar plugin de um ZIP** → `GameModeSync-Decky.zip`. Depois é só apertar **"…"** no Modo Jogo.
+</details>
+
+<details>
+<summary><b>🔺 Nintendo 3DS e 🔴 Nintendo Switch</b></summary>
+
+1. No PC: **Configurações → 3DS, Switch e RetroArch pela rede → Ligar o servidor**.
+2. No aparelho, abra o app **GameModeHub** (do 3DS ou do Switch) e pareie com o **código de 6 números** que aparece no PC.
+3. Mande o save pelo app: ele vai direto para a nuvem. Para jogar no aparelho, traga o mais novo pelo mesmo app.
+</details>
+
+<details>
+<summary><b>🕹️ RetroArch</b></summary>
+
+No PC, marque **Ligar o RetroArch pela rede** (Configurações). No RetroArch do aparelho: **Configurações → Sincronização na nuvem → WebDAV**, com o endereço, usuário e senha que o PC mostra.
+</details>
+
+<details>
+<summary><b>💾 Cartão R4</b></summary>
+
+Coloque o microSD do R4 no leitor do PC: os saves vão sozinhos para a nuvem. Em **Configurações → Cartão R4**, ponha o **Pokémon Fulldex** e o **melonDS** no GameModeSync para os saves irem também para eles. Para jogar no 3DS com o save do PC: **Saves do cartão R4… → Trazer para o cartão**.
+</details>
+
+## 🎯 Emuladores que ele conhece
+
+RetroArch · Cemu (Wii U) · Dolphin (GameCube e Wii) · PCSX2 (PS2) · DuckStation (PS1) · PPSSPP (PSP) · RPCS3 (PS3) · Vita3K (PS Vita) · Azahar / Lime3DS / Citra (3DS) · Eden / Ryujinx (Switch) · melonDS (DS) · Pokémon Fulldex · xemu (Xbox) — e **milhares de jogos de PC** pelo Ludusavi Manifest. Qualquer outra pasta também pode ser adicionada à mão.
+
+## 🔒 Privacidade
+
+- Pede ao Google só a permissão **`drive.file`**: o app enxerga **apenas** a pasta que ele mesmo cria no seu Drive.
+- **Nada** vai para servidores do desenvolvedor. Sem propaganda, sem rastreamento, sem estatísticas.
+- O login fica só no seu aparelho, cifrado.
+
+Política completa: [PRIVACIDADE.md](PRIVACIDADE.md).
+
+## 🛠️ Para quem programa
+
+| Pasta | O que é |
+|---|---|
+| `Core/` | O motor (`net10.0`, sem tela): nuvem, comparação de três lados, versões, pontes do 3DS/Switch/RetroArch/R4, núcleo sem tela do Linux |
+| `Ui/` + `App/` | O app do Windows (WPF) |
+| `Linux/` | O app do Steam Deck/Linux (Avalonia) e o instalador do serviço |
+| `Decky/` | O plugin do Decky Loader (React + Python) |
+| `Testes/` | Mais de 230 testes automáticos (`dotnet run -c Release`) |
+
+```bash
+# Windows
+dotnet publish App/GameModeSync.csproj -c Release -o saida
+# Steam Deck / Linux
+dotnet publish Linux/GameModeSync.Linux.csproj -c Release -r linux-x64 -o saida-linux
+# Plugin do Decky
+cd Decky && npm install && npm run build
+```
+
+Para o login do Google é preciso um cliente OAuth próprio ("App para computador") em `%LOCALAPPDATA%\gmhb\google-oauth.json` ou na variável `GMS_GOOGLE_CHAVE` — ele **nunca** vai para o repositório.
+
+## 💚 Créditos
+
+- **[Ludusavi Manifest](https://github.com/mtkennerly/ludusavi-manifest)** — de Matthew T. Kennerly ([mtkennerly](https://github.com/mtkennerly)), licença MIT. O banco aberto com as pastas de saves de milhares de jogos de PC. Muito obrigado!
+- **[Avalonia](https://avaloniaui.net/)** (MIT) — a janela do app no Linux.
+- **[Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader)** — os plugins no menu do Steam Deck.
+- Feito para funcionar junto com o **Checkpoint** e o **JKSV** (3DS e Switch), o **Pokémon Fulldex** e o **EmuDeck**.
+
+---
+
+<div align="center">
+
+**GameModeSync** é um projeto de **e_Almeida25**, irmão do [GameModeHub](https://github.com/enzoleite78-svg/GameModeHub-Desktop) — mas funciona sozinho.<br/>
+Código escrito do zero, com ajuda de IA. Em beta: teste com calma e conte o que achou! 🎮
+
+</div>

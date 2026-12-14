@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- O MOTOR do GameModeSync (sem tela). net10.0 puro: o mesmo código serve ao app separado, ao GameModeHub
+       e, depois, ao Steam Deck (Linux) e ao celular (.NET Android). Ver docs/MOTOR-PROPRIO.md. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>GameModeSync</RootNamespace>
+    <AssemblyName>GameModeSync.Core</AssemblyName>
+    <Version>0.9.0</Version>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+data/
+node_modules/
+dist/
+*.user
+*.pdb

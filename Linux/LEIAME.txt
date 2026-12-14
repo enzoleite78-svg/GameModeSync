@@ -1,0 +1,22 @@
+GameModeSync para Steam Deck (Linux) — 0.9 beta
+================================================
+
+INSTALAR (uma vez, no Modo Desktop):
+ 1. Extraia esta pasta (por exemplo em Downloads).
+ 2. Clique com o botão direito dentro da pasta > "Abrir terminal aqui" (Konsole).
+ 3. Digite:   bash instalar.sh     e aperte Enter.
+ 4. Abra o GameModeSync pelo menu de aplicativos.
+ 5. Em Configurações > Onde guardar, entre no Google Drive com a MESMA conta dos outros aparelhos.
+ 6. Na aba Jogos, os jogos que vieram do PC aparecem como "não está neste aparelho":
+    clique em "Ligar a uma pasta deste aparelho" e escolha a pasta sugerida (EmuDeck, Flatpak...).
+
+O que a instalação faz: copia o programa para ~/.local/share/GameModeSync, cria o atalho no menu e
+liga um serviço do usuário (gamemodesync.service) que deixa o automático rodando também no Modo Jogo.
+Sem senha de administrador. Para tirar: abra o app > Configurações > Desinstalar (os saves ficam).
+
+PLUGIN DO DECKY (botão "…" no Modo Jogo):
+ Decky > Configurações > Desenvolvedor > Instalar plugin de um ZIP > GameModeSync-Decky.zip.
+ Ele mostra cada jogo deste Deck e tem Enviar agora / Baixar agora / Sincronizar tudo.
+
+Dados: ~/.config/GameModeSync. Política de privacidade:
+https://github.com/enzoleite78-svg/GameModeHub-Desktop/blob/main/PRIVACIDADE.md

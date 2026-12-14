@@ -1,0 +1,530 @@
+// ======================================================================================================
+//  ARQUIVO: GameModeSync/Linux/Janela.cs
+//  A JANELA do GameModeSync no Linux/Steam Deck (Avalonia, montada em código). Abas:
+//  - Jogos: cada jogo com o selo (mesmos textos do Windows), Sincronizar agora, escolher num conflito, Versões, e
+//    "Ligar a uma pasta deste aparelho" para os jogos que vieram da nuvem (sugere as pastas do EmuDeck/Flatpak).
+//  - Atividade: o registro.
+//  - Configurações: onde guardar (Google Drive ou pasta), nome do aparelho, automático, instalar (atalho + serviço que
+//    roda também no Modo Jogo), plugin do Decky, idioma, tema, sobre.
+//  GMS_FOTO=<pasta>: fotografa as abas e fecha (teste da tela, também no Windows).
+// ======================================================================================================
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
+using Avalonia.Styling;
+using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
+
+namespace GameModeSync.Linux
+{
+    public sealed class AppGms : Application
+    {
+        public override void Initialize()
+        {
+            Styles.Add(new FluentTheme());
+            RequestedThemeVariant = Programa.Nucleo.Ambiente.Estado.Tema == "claro" ? ThemeVariant.Light : ThemeVariant.Dark;
+        }
+
+        public override void OnFrameworkInitializationCompleted()
+        {
+            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d) d.MainWindow = new Janela(Programa.Nucleo);
+            base.OnFrameworkInitializationCompleted();
+        }
+    }
+
+    /// <summary>Cores e peças (no tema claro ou escuro).</summary>
+    static class E
+    {
+        public static bool Claro;
+        static IBrush C(string hex) => new SolidColorBrush(Color.Parse(hex));
+        public static IBrush Fundo => C(Claro ? "#F3F5F7" : "#1B1D22");
+        public static IBrush Caixa => C(Claro ? "#FFFFFF" : "#24272E");
+        public static IBrush Borda => C(Claro ? "#D9DEE5" : "#343842");
+        public static IBrush Texto => C(Claro ? "#1C1F24" : "#ECEFF4");
+        public static IBrush Fraco => C(Claro ? "#5B6470" : "#9AA3AF");
+        public static IBrush Destaque => C("#14A3A3");
+        public static IBrush Cor(string nome) => nome switch
+        {
+            "verde" => C("#2FB36B"), "azul" => C("#3B8EEA"), "amarelo" => C(Claro ? "#B7791F" : "#E0A526"), "vermelho" => C("#E5484D"), _ => Fraco,
+        };
+
+        public static TextBlock T(string texto, double tam = 14, IBrush cor = null, bool negrito = false) => new()
+        {
+            Text = texto, FontSize = tam, Foreground = cor ?? Texto, FontWeight = negrito ? FontWeight.SemiBold : FontWeight.Normal, TextWrapping = TextWrapping.Wrap,
+        };
+
+        public static Button B(string texto, Action clique, bool principal = false)
+        {
+            var b = new Button { Content = texto, Margin = new Thickness(0, 6, 8, 0), Padding = new Thickness(14, 8), FontSize = 14 };
+            if (principal) { b.Background = Destaque; b.Foreground = Brushes.White; }
+            b.Click += (_, _) => clique();
+            return b;
+        }
+
+        public static Border Cx(Control dentro) => new()
+        {
+            Child = dentro, Background = Caixa, BorderBrush = Borda, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(16), Margin = new Thickness(0, 0, 0, 10),
+        };
+
+        public static WrapPanel Linha(params Control[] itens) { var w = new WrapPanel(); foreach (var i in itens) w.Children.Add(i); return w; }
+
+        /// <summary>"● Sincronizado" com a cor.</summary>
+        public static Control Selo(string cor, string texto)
+        {
+            var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            p.Children.Add(T("●", 14, Cor(cor)));
+            p.Children.Add(T(texto, 14, Cor(cor), true));
+            return p;
+        }
+    }
+
+    public sealed class Janela : Window
+    {
+        readonly Nucleo _n;
+        Ambiente Amb => _n.Ambiente;
+        Motor M => _n.Motor;
+        readonly TabControl _abas = new();
+        readonly StackPanel _jogos = new() { Spacing = 0 };
+        readonly TextBlock _nuvem = E.T("", 13, null), _auto = E.T("", 13, null);
+        List<EstadoJogo> _ultimos;
+        bool _atualizando;
+        readonly DispatcherTimer _relogio = new() { Interval = TimeSpan.FromSeconds(15) };
+
+        public Janela(Nucleo n)
+        {
+            _n = n;
+            E.Claro = Amb.Estado.Tema == "claro";
+            Title = "GameModeSync " + Programa.Versao;
+            Width = 980; Height = 720; MinWidth = 640; MinHeight = 460;
+            Background = E.Fundo;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Montar();
+            _n.Mudou += () => Dispatcher.UIThread.Post(() => { AtualizarTopo(); _ = Atualizar(); });
+            _relogio.Tick += (_, _) => { AtualizarTopo(); _ = Atualizar(); };
+            Opened += async (_, _) =>
+            {
+                if (_n.Motor == null) _n.MontarMotor();
+                _n.Comecar();
+                _relogio.Start();
+                await Atualizar();
+                if (Environment.GetEnvironmentVariable("GMS_FOTO") is { Length: > 0 } foto) await Fotografar(foto);
+            };
+        }
+
+        void Montar()
+        {
+            _nuvem.Foreground = E.Fraco; _auto.Foreground = E.Fraco;
+            var topo = new StackPanel { Margin = new Thickness(18, 14, 18, 6), Spacing = 2 };
+            topo.Children.Add(E.T("GameModeSync", 22, null, true));
+            topo.Children.Add(_nuvem);
+            topo.Children.Add(_auto);
+            topo.Children.Add(E.Linha(
+                E.B("⟳ " + L.T("Sincronizar tudo"), () => _ = SincronizarTudo(), true),
+                E.B("+ " + L.T("Adicionar jogo"), () => _ = Adicionar())));
+            _abas.Items.Clear();
+            _abas.Items.Add(new TabItem { Header = L.T("Jogos"), Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = _jogos } } });
+            _abas.Items.Add(new TabItem { Header = L.T("Atividade"), Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaAtividade() } } });
+            _abas.Items.Add(new TabItem { Header = L.T("Configurações"), Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaConfig() } } });
+            _abas.SelectionChanged += (_, _) =>
+            {
+                if (_abas.SelectedIndex == 1 && _abas.Items[1] is TabItem a) a.Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaAtividade() } };
+                if (_abas.SelectedIndex == 2 && _abas.Items[2] is TabItem c) c.Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaConfig() } };
+            };
+            var d = new DockPanel();
+            DockPanel.SetDock(topo, Dock.Top);
+            d.Children.Add(topo);
+            d.Children.Add(_abas);
+            Content = d;
+            AtualizarTopo();
+        }
+
+        void AtualizarTopo()
+        {
+            _nuvem.Text = (M != null ? L.F("Nuvem: {0}", M.Provedor.Nome) : _n.AvisoNuvem ?? L.T("Nuvem: ainda não escolhida.")) + "   ·   " + L.F("Este aparelho: {0}", Amb.Estado.NomeAparelho);
+            if (!Amb.Estado.AutomaticoLigado) _auto.Text = L.T("Automático desligado");
+            else if (!_n.EhDono) _auto.Text = L.T("O automático está rodando pelo serviço do sistema (também no Modo Jogo).");
+            else if (_n.CicloRodando) _auto.Text = L.T("Sincronizando…");
+            else
+            {
+                var s = Math.Max(0, (int)(_n.ProximoCiclo - DateTime.Now).TotalSeconds);
+                _auto.Text = L.F("Automático: próxima verificação em {0} min {1} s", s / 60, s % 60);
+            }
+        }
+
+        // =============================== JOGOS ===============================
+        async Task Atualizar()
+        {
+            if (_atualizando) return;
+            _atualizando = true;
+            try
+            {
+                _jogos.Children.Clear();
+                if (M == null)
+                {
+                    var p = new StackPanel();
+                    p.Children.Add(E.T(L.T("Bem-vindo! Primeiro escolha onde guardar os saves."), 16, null, true));
+                    p.Children.Add(E.T(L.T("Abra Configurações → Onde guardar e entre no Google Drive (faça isso no Modo Desktop: abre o navegador)."), 13, E.Fraco));
+                    p.Children.Add(E.Linha(E.B(L.T("Configurações"), () => _abas.SelectedIndex = 2, true)));
+                    _jogos.Children.Add(E.Cx(p));
+                    return;
+                }
+                List<EstadoJogo> jogos;
+                try { jogos = await M.VerTodosAsync(); }
+                catch (Exception ex) { _jogos.Children.Add(E.Cx(E.T(L.F("Não consegui ler a nuvem: {0}", ex.Message), 14, E.Cor("vermelho")))); return; }
+                _ultimos = jogos;
+                if (jogos.Count == 0) _jogos.Children.Add(E.Cx(E.T(L.T("Nenhum jogo ainda. Clique em \"+ Adicionar jogo\" e escolha a pasta de saves de um emulador ou jogo."), 14, E.Fraco)));
+                foreach (var j in jogos.OrderBy(j => j.Local == null).ThenBy(j => j.Nome, StringComparer.CurrentCultureIgnoreCase))
+                    _jogos.Children.Add(Cartao(j));
+            }
+            finally { _atualizando = false; }
+        }
+
+        Control Cartao(EstadoJogo j)
+        {
+            var p = new StackPanel { Spacing = 3 };
+            var cab = new DockPanel();
+            var (cor, texto) = _n.Selo(j);
+            var selo = E.Selo(cor, texto); DockPanel.SetDock(selo, Dock.Right);
+            cab.Children.Add(selo);
+            cab.Children.Add(E.T(j.Nome, 17, null, true));
+            p.Children.Add(cab);
+            if (j.Local != null) p.Children.Add(E.T(L.F("Pasta neste aparelho: {0}", j.Local.Pasta), 12, E.Fraco));
+            if (!string.IsNullOrWhiteSpace(j.Detalhe)) p.Children.Add(E.T(j.Detalhe, 13, E.Fraco));
+            if (j.Nuvem?.Atual is { } v) p.Children.Add(E.T(L.F("Versão {0} · {1} · {2}", v.Numero, v.NomeAparelho, L.Ha(v.QuandoUtc)), 12, E.Fraco));
+            var botoes = new List<Control>();
+            if (j.Local == null)
+            {
+                p.Children.Add(E.T(L.T("Este jogo está na nuvem, mas não neste aparelho."), 13, E.Fraco));
+                botoes.Add(E.B(L.T("Ligar a uma pasta deste aparelho…"), () => _ = Ligar(j), true));
+            }
+            else
+            {
+                botoes.Add(E.B(L.T("Sincronizar agora"), () => _ = Sincronizar(j.Id, Escolha.Auto), j.Situacao is Situacao.Enviar or Situacao.Baixar or Situacao.Juntar));
+                if (j.Situacao is Situacao.Conflito or Situacao.Estranho)
+                {
+                    botoes.Add(E.B(L.T("Ficar com o deste aparelho"), async () =>
+                    {
+                        if (await Perguntar(j.Nome, L.T("O save DESTE aparelho vai para a nuvem. O da nuvem vira versão antiga (dá para voltar). Continuar?"))) await Sincronizar(j.Id, Escolha.FicarComEste);
+                    }));
+                    botoes.Add(E.B(L.T("Ficar com o da nuvem"), async () =>
+                    {
+                        if (await Perguntar(j.Nome, L.T("O save da NUVEM vem para este aparelho. O deste aparelho fica guardado numa cópia antes. Continuar?"))) await Sincronizar(j.Id, Escolha.FicarComNuvem);
+                    }));
+                }
+                botoes.Add(E.B(L.T("Versões…"), () => _ = Versoes(j)));
+                botoes.Add(E.B(L.T("Tirar deste aparelho"), async () =>
+                {
+                    if (!await Perguntar(j.Nome, L.T("Tirar este jogo deste aparelho? Nada é apagado: os saves ficam na pasta e na nuvem."))) return;
+                    await M.DesligarAsync(j.Id); await Atualizar();
+                }));
+            }
+            p.Children.Add(E.Linha(botoes.ToArray()));
+            return E.Cx(p);
+        }
+
+        async Task Sincronizar(string id, Escolha esc)
+        {
+            var r = await _n.Sincronizar(id, esc);
+            if (!r.Ok) await Avisar("GameModeSync", r.Mensagem);
+            await Atualizar();
+        }
+
+        async Task SincronizarTudo()
+        {
+            if (M == null) return;
+            var (ok, ruim) = await _n.SincronizarTodos();
+            await Avisar(L.T("Sincronizar tudo"), L.F("{0} sincronizado(s), {1} com problema.", ok, ruim));
+            await Atualizar();
+        }
+
+        /// <summary>Jogo da nuvem -> uma pasta deste aparelho (sugere as do EmuDeck/Flatpak com nome parecido).</summary>
+        async Task Ligar(EstadoJogo j)
+        {
+            var lugares = await Task.Run(DetectorLinux.Procurar);
+            var sug = DetectorLinux.SugestoesPara(j.Nome, lugares);
+            var p = new StackPanel { Spacing = 4 };
+            p.Children.Add(E.T(L.F("Onde ficam os saves de \"{0}\" neste aparelho?", j.Nome), 16, null, true));
+            p.Children.Add(E.T(L.T("Escolha a pasta do MESMO emulador. Na primeira vez o app compara os dois lados antes de trocar qualquer coisa."), 13, E.Fraco));
+            Window w = null;
+            void Opcao(DetectorLinux.Lugar l, bool sugerida)
+            {
+                p.Children.Add(E.B((sugerida ? "★ " : "") + l.Nome + "  —  " + l.Pasta, async () =>
+                {
+                    w.Close();
+                    var erro = await M.LigarAsync(j.Id, l.Pasta, l.Processos);
+                    if (erro != null) { await Avisar(j.Nome, erro); return; }
+                    await Sincronizar(j.Id, Escolha.Auto);
+                }, sugerida));
+            }
+            foreach (var l in sug) Opcao(l, true);
+            if (lugares.Count > sug.Count) p.Children.Add(E.T(L.T("Outras pastas de save achadas:"), 13, E.Fraco));
+            foreach (var l in lugares.Where(x => !sug.Contains(x))) Opcao(l, false);
+            p.Children.Add(E.B(L.T("Escolher outra pasta…"), async () =>
+            {
+                var pasta = await EscolherPasta(L.F("Pasta de saves de \"{0}\"", j.Nome));
+                if (pasta == null) return;
+                w.Close();
+                var erro = await M.LigarAsync(j.Id, pasta);
+                if (erro != null) { await Avisar(j.Nome, erro); return; }
+                await Sincronizar(j.Id, Escolha.Auto);
+            }));
+            w = Dialogo(L.T("Ligar a uma pasta deste aparelho"), p, 760);
+            await w.ShowDialog(this);
+        }
+
+        /// <summary>Adicionar um jogo novo a partir de uma pasta deste aparelho.</summary>
+        async Task Adicionar()
+        {
+            if (M == null) { _abas.SelectedIndex = 2; return; }
+            var usadas = Amb.Estado.Jogos.Select(x => x.Pasta).ToHashSet(StringComparer.Ordinal);
+            var lugares = (await Task.Run(DetectorLinux.Procurar)).Where(l => !usadas.Contains(l.Pasta)).ToList();
+            var p = new StackPanel { Spacing = 4 };
+            p.Children.Add(E.T(L.T("Adicionar jogo"), 16, null, true));
+            p.Children.Add(E.T(L.T("Se o jogo já veio de outro aparelho (aparece na lista como \"não está neste aparelho\"), use \"Ligar a uma pasta deste aparelho\" nele, em vez de adicionar de novo."), 13, E.Cor("amarelo")));
+            Window w = null;
+            async Task Criar(string nome, string pasta, IEnumerable<string> procs)
+            {
+                w.Close();
+                var (id, erro) = await M.CriarJogoAsync(nome, pasta, procs);
+                if (erro != null) { await Avisar(nome, erro); return; }
+                await Sincronizar(id, Escolha.Auto);
+            }
+            if (lugares.Count > 0) p.Children.Add(E.T(L.T("Pastas de save achadas neste aparelho:"), 13, E.Fraco));
+            foreach (var l in lugares)
+            {
+                var nome = l.Nome.Replace(" · EmuDeck", "");
+                p.Children.Add(E.B(nome + "  —  " + l.Pasta, () => _ = Criar(nome, l.Pasta, l.Processos)));
+            }
+            p.Children.Add(E.B(L.T("Escolher outra pasta…"), async () =>
+            {
+                var pasta = await EscolherPasta(L.T("Pasta de saves"));
+                if (pasta != null) await Criar(Path.GetFileName(pasta.TrimEnd('/', '\\')), pasta, null);
+            }, true));
+            w = Dialogo(L.T("Adicionar jogo"), p, 760);
+            await w.ShowDialog(this);
+        }
+
+        async Task Versoes(EstadoJogo j)
+        {
+            var n = await M.JogoAsync(j.Id);
+            if (n == null) return;
+            var p = new StackPanel { Spacing = 4 };
+            p.Children.Add(E.T(L.F("Versões de \"{0}\" na nuvem", j.Nome), 16, null, true));
+            Window w = null;
+            foreach (var v in new[] { n.Atual }.Concat(n.Anteriores ?? new()).Where(x => x != null))
+            {
+                var linha = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+                if (v != n.Atual)
+                {
+                    var b = E.B(L.T("Voltar a esta"), async () =>
+                    {
+                        if (!await Perguntar(j.Nome, L.F("Voltar para a versão {0}? O save de agora fica guardado numa cópia antes.", v.Numero))) return;
+                        w.Close();
+                        var r = await M.RestaurarAsync(j.Id, v.Numero);
+                        await Avisar(j.Nome, r.Mensagem); await Atualizar();
+                    });
+                    DockPanel.SetDock(b, Dock.Right); linha.Children.Add(b);
+                }
+                linha.Children.Add(E.T(L.F("Versão {0} · {1} · {2}", v.Numero, v.NomeAparelho, L.Data(v.QuandoUtc.ToLocalTime())) + (v == n.Atual ? "  (" + L.T("atual") + ")" : ""), 14));
+                p.Children.Add(linha);
+            }
+            w = Dialogo(L.T("Versões…"), p, 640);
+            await w.ShowDialog(this);
+        }
+
+        // =============================== ATIVIDADE ===============================
+        Control AbaAtividade()
+        {
+            var p = new StackPanel { Spacing = 2 };
+            foreach (var l in Amb.Registro.Ultimas().AsEnumerable().Reverse().Take(300))
+                p.Children.Add(E.T(L.Data(l.Quando) + "  " + l.Texto, 13, l.Problema ? E.Cor("vermelho") : E.Fraco));
+            if (p.Children.Count == 0) p.Children.Add(E.T(L.T("Nada ainda."), 13, E.Fraco));
+            return p;
+        }
+
+        // =============================== CONFIGURAÇÕES ===============================
+        Control AbaConfig()
+        {
+            var tudo = new StackPanel();
+            var est = Amb.Estado;
+
+            // onde guardar
+            var c1 = new StackPanel { Spacing = 4 };
+            c1.Children.Add(E.T(L.T("Onde guardar os saves"), 16, null, true));
+            c1.Children.Add(E.T(M != null ? L.F("Agora: {0}", M.Provedor.Nome) : _n.AvisoNuvem ?? L.T("nada escolhido"), 13, E.Fraco));
+            c1.Children.Add(E.T(L.T("Use a MESMA conta do Google dos outros aparelhos. O login abre o navegador: faça no Modo Desktop."), 13, E.Fraco));
+            c1.Children.Add(E.Linha(
+                E.B(L.T("Entrar no Google Drive"), () => _ = EntrarGoogle(), true),
+                E.B(L.T("Usar uma pasta…"), async () =>
+                {
+                    var pasta = await EscolherPasta(L.T("Pasta que faz o papel da nuvem"));
+                    if (pasta == null) return;
+                    Amb.Mudar(s => { s.Provedor = "pasta"; s.ProvedorPasta = pasta; });
+                    _n.MontarMotor(); Recarregar();
+                })));
+            tudo.Children.Add(E.Cx(c1));
+
+            // este aparelho
+            var c2 = new StackPanel { Spacing = 4 };
+            c2.Children.Add(E.T(L.T("Este aparelho"), 16, null, true));
+            var nome = new TextBox { Text = est.NomeAparelho, Width = 280, HorizontalAlignment = HorizontalAlignment.Left };
+            c2.Children.Add(E.T(L.T("Nome deste aparelho (aparece nos outros aparelhos e nas versões):"), 13, E.Fraco));
+            c2.Children.Add(E.Linha(nome, E.B(L.T("Salvar nome"), () =>
+            {
+                var t = (nome.Text ?? "").Trim();
+                if (t.Length == 0) return;
+                Amb.Mudar(s => s.NomeAparelho = t);
+                _ = M?.AnunciarAparelhoAsync(); AtualizarTopo();
+            })));
+            tudo.Children.Add(E.Cx(c2));
+
+            // automático
+            var c3 = new StackPanel { Spacing = 4 };
+            c3.Children.Add(E.T(L.T("Automático"), 16, null, true));
+            var auto = new CheckBox { Content = L.T("Sincronizar sozinho (nos jogos com automático ligado)"), IsChecked = est.AutomaticoLigado };
+            auto.IsCheckedChanged += (_, _) => { Amb.Mudar(s => s.AutomaticoLigado = auto.IsChecked == true); AtualizarTopo(); };
+            var fechar = new CheckBox { Content = L.T("Sincronizar o jogo assim que o emulador fechar (e avisar se ele abrir com save mais novo na nuvem)"), IsChecked = est.SincronizarAoFechar };
+            fechar.IsCheckedChanged += (_, _) => Amb.Mudar(s => s.SincronizarAoFechar = fechar.IsChecked == true);
+            var min = new TextBox { Text = est.MinutosAutomatico.ToString(), Width = 80 };
+            c3.Children.Add(auto); c3.Children.Add(fechar);
+            c3.Children.Add(E.T(L.T("De quantos em quantos minutos:"), 13, E.Fraco));
+            c3.Children.Add(E.Linha(min, E.B(L.T("Salvar"), () => { if (int.TryParse(min.Text, out var m) && m >= 1 && m <= 240) { Amb.Mudar(s => s.MinutosAutomatico = m); AtualizarTopo(); } })));
+            tudo.Children.Add(E.Cx(c3));
+
+            // instalar no Deck
+            var c4 = new StackPanel { Spacing = 4 };
+            c4.Children.Add(E.T(L.T("Steam Deck: rodar sempre"), 16, null, true));
+            c4.Children.Add(E.T(L.T("Instala o GameModeSync no menu de aplicativos e deixa o motor rodando sozinho, também no Modo Jogo (serviço do sistema). Assim o plugin do Decky funciona e os saves sincronizam ao fechar o emulador."), 13, E.Fraco));
+            bool inst = Instalador.Instalado;
+            c4.Children.Add(inst
+                ? E.Selo(Instalador.ServicoRodando() ? "verde" : "amarelo", Instalador.ServicoRodando() ? L.T("Instalado e rodando") : L.T("Instalado, mas o serviço está parado"))
+                : E.Selo("cinza", L.T("Ainda não instalado")));
+            c4.Children.Add(E.Linha(
+                E.B(inst ? L.T("Atualizar instalação") : L.T("Instalar"), async () => { var e = Instalador.Instalar(); await Avisar("GameModeSync", e ?? L.T("GameModeSync instalado: atalho no menu e serviço ligado (também no Modo Jogo).")); Recarregar(); }, !inst),
+                E.B(L.T("Desinstalar"), async () =>
+                {
+                    if (!await Perguntar("GameModeSync", L.T("Tirar o atalho e o serviço? Os seus dados e saves continuam."))) return;
+                    var e = Instalador.Desinstalar(); await Avisar("GameModeSync", e ?? L.T("Atalho e serviço tirados. Os seus dados e saves continuam.")); Recarregar();
+                })));
+            tudo.Children.Add(E.Cx(c4));
+
+            // plugin do Decky
+            var c5 = new StackPanel { Spacing = 4 };
+            c5.Children.Add(E.T(L.T("Plugin do Decky"), 16, null, true));
+            c5.Children.Add(E.T(L.T("No Modo Jogo, aperte o botão \"…\" e abra o GameModeSync no menu do Decky: mostra cada jogo e tem Enviar agora / Baixar agora. Para instalar: Decky → Configurações → Modo desenvolvedor → Instalar plugin de um ZIP (GameModeSync-Decky.zip)."), 13, E.Fraco));
+            c5.Children.Add(E.Selo(_n.EhDono || Instalador.ServicoRodando() ? "verde" : "amarelo", _n.EhDono || Instalador.ServicoRodando() ? L.T("O plugin consegue falar com o GameModeSync.") : L.T("Instale (acima) para o plugin funcionar também no Modo Jogo.")));
+            tudo.Children.Add(E.Cx(c5));
+
+            // idioma e tema
+            var c6 = new StackPanel { Spacing = 4 };
+            c6.Children.Add(E.T(L.T("Idioma"), 16, null, true));
+            var idiomas = new List<Control>();
+            foreach (var (cod, nomeI) in L.Disponiveis)
+                idiomas.Add(E.B(nomeI, () => { Amb.Mudar(s => s.Idioma = cod); L.Usar(cod); Recarregar(); }, L.Atual == cod));
+            c6.Children.Add(E.Linha(idiomas.ToArray()));
+            c6.Children.Add(E.T(L.T("Tema"), 16, null, true));
+            c6.Children.Add(E.Linha(
+                E.B(L.T("Claro"), () => TrocarTema("claro"), est.Tema == "claro"),
+                E.B(L.T("Escuro"), () => TrocarTema("escuro"), est.Tema != "claro")));
+            tudo.Children.Add(E.Cx(c6));
+
+            // sobre
+            var c7 = new StackPanel { Spacing = 4 };
+            c7.Children.Add(E.T(L.T("Sobre"), 16, null, true));
+            c7.Children.Add(E.T(L.F("GameModeSync {0} · parte do projeto GameModeHub. Código escrito do zero.", Programa.Versao) + "\n" + L.F("dados em {0}", Amb.Pasta), 13, E.Fraco));
+            c7.Children.Add(E.Linha(E.B(L.T("Política de privacidade"), () => Navegador.Abrir("https://github.com/enzoleite78-svg/GameModeHub-Desktop/blob/main/PRIVACIDADE.md"))));
+            tudo.Children.Add(E.Cx(c7));
+            return tudo;
+        }
+
+        void TrocarTema(string tema)
+        {
+            Amb.Mudar(s => s.Tema = tema);
+            E.Claro = tema == "claro";
+            if (Application.Current != null) Application.Current.RequestedThemeVariant = E.Claro ? ThemeVariant.Light : ThemeVariant.Dark;
+            Background = E.Fundo;
+            Recarregar();
+        }
+
+        void Recarregar()
+        {
+            int aba = _abas.SelectedIndex;
+            Montar();
+            _abas.SelectedIndex = Math.Max(0, aba);
+            _ = Atualizar();
+        }
+
+        async Task EntrarGoogle()
+        {
+            var login = _n.Login;
+            if (login == null) { await Avisar("Google Drive", L.T("Google Drive escolhido, mas esta cópia do GameModeSync foi compilada sem a chave do Google.")); return; }
+            await Avisar("Google Drive", L.T("O navegador vai abrir na página do Google. Entre com a MESMA conta dos outros aparelhos e volte para cá."));
+            var erro = await login.EntrarAsync(Navegador.Abrir);
+            if (erro != null) { await Avisar("Google Drive", erro); return; }
+            Amb.Mudar(s => s.Provedor = "google");
+            _n.MontarMotor(); Recarregar();
+        }
+
+        // =============================== JANELINHAS ===============================
+        Window Dialogo(string titulo, Control conteudo, double largura = 560) => new()
+        {
+            Title = titulo, Width = largura, SizeToContent = SizeToContent.Height, MaxHeight = 680, Background = E.Fundo,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false,
+            Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18), Child = conteudo } },
+        };
+
+        async Task Avisar(string titulo, string texto)
+        {
+            var p = new StackPanel { Spacing = 8 };
+            p.Children.Add(E.T(texto, 14));
+            Window w = null;
+            p.Children.Add(E.Linha(E.B("OK", () => w.Close(), true)));
+            w = Dialogo(titulo, p, 480);
+            await w.ShowDialog(this);
+        }
+
+        async Task<bool> Perguntar(string titulo, string texto)
+        {
+            var p = new StackPanel { Spacing = 8 };
+            p.Children.Add(E.T(texto, 14));
+            bool sim = false;
+            Window w = null;
+            p.Children.Add(E.Linha(E.B(L.T("Sim"), () => { sim = true; w.Close(); }, true), E.B(L.T("Cancelar"), () => w.Close())));
+            w = Dialogo(titulo, p, 480);
+            await w.ShowDialog(this);
+            return sim;
+        }
+
+        async Task<string> EscolherPasta(string titulo)
+        {
+            var r = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = titulo, AllowMultiple = false });
+            return r.Count == 0 ? null : r[0].TryGetLocalPath();
+        }
+
+        /// <summary>SÓ PARA TESTE (GMS_FOTO): fotografa as três abas e fecha.</summary>
+        async Task Fotografar(string pasta)
+        {
+            Directory.CreateDirectory(pasta);
+            for (int i = 0; i < 3; i++)
+            {
+                _abas.SelectedIndex = i;
+                await Task.Delay(1500);
+                var tam = new PixelSize((int)Bounds.Width, (int)Bounds.Height);
+                using var rtb = new RenderTargetBitmap(tam);
+                rtb.Render(this);
+                rtb.Save(Path.Combine(pasta, $"linux-{L.Atual}-{(E.Claro ? "claro" : "escuro")}-{i}.png"));
+            }
+            Close();
+        }
+    }
+}

@@ -1,0 +1,135 @@
+// ======================================================================================================
+//  ARQUIVO: GameModeSync/Decky/src/index.tsx
+//  A TELA do plugin do Decky (menu de acesso rápido, botão "…" no Modo Jogo).
+//  Mostra a nuvem, o automático e cada jogo deste Deck com o estado (mesmos textos e cores do app), e os botões
+//  Enviar agora / Baixar agora / Sincronizar tudo. Num conflito, escolher qual vale (com confirmação).
+//  Quem faz o trabalho é o GameModeSync instalado no Deck (serviço); o plugin só pede pela API local (main.py).
+// ======================================================================================================
+import { ButtonItem, ConfirmModal, Field, PanelSection, PanelSectionRow, showModal, staticClasses } from "@decky/ui";
+import { callable, definePlugin, toaster } from "@decky/api";
+import { useEffect, useState } from "react";
+import { FaSync } from "react-icons/fa";
+
+type Jogo = { id: string; nome: string; situacao: string; cor: string; texto: string; detalhe?: string; ultimo?: string };
+type Estado = { ok: boolean; erro?: string; versao?: string; aparelho?: string; nuvem?: string; automatico?: boolean; rodando?: boolean; proximo?: number; jogos?: Jogo[] };
+type Resposta = { ok: boolean; mensagem?: string; erro?: string };
+
+const lerEstado = callable<[], Estado>("estado");
+const sincronizar = callable<[string], Resposta>("sincronizar");
+const pendentes = callable<[string], Resposta>("pendentes");
+const enviar = callable<[string], Resposta>("enviar");
+const baixar = callable<[string], Resposta>("baixar");
+
+// textos do plugin (os do estado de cada jogo já vêm traduzidos pelo app)
+const idioma = (navigator.language || "pt").slice(0, 2);
+const TXT: Record<string, Record<string, string>> = {
+  pt: {
+    desligado: "O GameModeSync não está rodando neste Deck. No Modo Desktop, abra o app GameModeSync → Configurações → Steam Deck → Instalar.",
+    semToken: "Abra o app GameModeSync uma vez no Modo Desktop e clique em Instalar (Configurações → Steam Deck).",
+    token: "A senha do plugin mudou. Reinicie o Deck ou o serviço do GameModeSync.",
+    enviar: "Enviar agora", baixar: "Baixar agora", tudo: "Sincronizar tudo", jogos: "Jogos deste Deck", nenhum: "Nenhum jogo neste Deck ainda.",
+    automatico: "Automático", desligadoAuto: "desligado", proximo: "próxima verificação em", sincronizando: "sincronizando…",
+    sincronizar: "Sincronizar", ficarDeck: "Vale o do Deck", ficarNuvem: "Vale o da nuvem",
+    confDeck: "O save DESTE Deck vai para a nuvem. O da nuvem vira versão antiga (dá para voltar).",
+    confNuvem: "O save da NUVEM vem para este Deck. O do Deck fica guardado numa cópia antes.",
+    continuar: "Continuar", cancelar: "Cancelar", feito: "Pronto", problema: "Não deu certo",
+  },
+  en: {
+    desligado: "GameModeSync isn't running on this Deck. In Desktop Mode, open the GameModeSync app → Settings → Steam Deck → Install.",
+    semToken: "Open the GameModeSync app once in Desktop Mode and click Install (Settings → Steam Deck).",
+    token: "The plugin password changed. Restart the Deck or the GameModeSync service.",
+    enviar: "Send now", baixar: "Download now", tudo: "Sync everything", jogos: "Games on this Deck", nenhum: "No games on this Deck yet.",
+    automatico: "Automatic", desligadoAuto: "off", proximo: "next check in", sincronizando: "syncing…",
+    sincronizar: "Sync", ficarDeck: "Keep the Deck's", ficarNuvem: "Keep the cloud's",
+    confDeck: "THIS Deck's save goes to the cloud. The cloud one becomes an old version (you can go back).",
+    confNuvem: "The CLOUD save comes to this Deck. The Deck's save is copied first.",
+    continuar: "Continue", cancelar: "Cancel", feito: "Done", problema: "It didn't work",
+  },
+  es: {
+    desligado: "GameModeSync no está funcionando en este Deck. En el Modo Escritorio, abre la app GameModeSync → Configuración → Steam Deck → Instalar.",
+    semToken: "Abre la app GameModeSync una vez en el Modo Escritorio y haz clic en Instalar (Configuración → Steam Deck).",
+    token: "La contraseña del plugin cambió. Reinicia el Deck o el servicio de GameModeSync.",
+    enviar: "Enviar ahora", baixar: "Descargar ahora", tudo: "Sincronizar todo", jogos: "Juegos de este Deck", nenhum: "Todavía no hay juegos en este Deck.",
+    automatico: "Automático", desligadoAuto: "apagado", proximo: "próxima revisión en", sincronizando: "sincronizando…",
+    sincronizar: "Sincronizar", ficarDeck: "Vale el del Deck", ficarNuvem: "Vale el de la nube",
+    confDeck: "El save de ESTE Deck va a la nube. El de la nube pasa a versión anterior (se puede volver).",
+    confNuvem: "El save de la NUBE viene a este Deck. El del Deck se guarda en una copia antes.",
+    continuar: "Continuar", cancelar: "Cancelar", feito: "Listo", problema: "No funcionó",
+  },
+};
+const t = (k: string) => (TXT[idioma] ?? TXT.en)[k] ?? TXT.pt[k];
+
+const CORES: Record<string, string> = { verde: "#2FB36B", azul: "#3B8EEA", amarelo: "#E0A526", vermelho: "#E5484D", cinza: "#9AA3AF" };
+
+function avisar(r: Resposta) {
+  toaster.toast({ title: "GameModeSync", body: r.mensagem || (r.ok ? t("feito") : t("problema")) });
+}
+
+function perguntar(titulo: string, texto: string, sim: () => void) {
+  showModal(<ConfirmModal strTitle={titulo} strDescription={texto} strOKButtonText={t("continuar")} strCancelButtonText={t("cancelar")} onOK={sim} />);
+}
+
+function Conteudo() {
+  const [estado, setEstado] = useState<Estado | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  const atualizar = async () => { try { setEstado(await lerEstado()); } catch { setEstado({ ok: false, erro: "desligado" }); } };
+  useEffect(() => { atualizar(); const i = setInterval(atualizar, 5000); return () => clearInterval(i); }, []);
+
+  const fazer = async (f: () => Promise<Resposta>) => {
+    setOcupado(true);
+    try { avisar(await f()); } finally { setOcupado(false); atualizar(); }
+  };
+
+  if (estado && !estado.ok) {
+    const msg = estado.erro === "sem-token" ? t("semToken") : estado.erro === "token" ? t("token") : t("desligado");
+    return <PanelSection title="GameModeSync"><PanelSectionRow><Field description={msg} /></PanelSectionRow></PanelSection>;
+  }
+
+  const seg = estado?.proximo ?? 0;
+  const auto = !estado?.automatico ? t("desligadoAuto") : estado?.rodando ? t("sincronizando") : `${t("proximo")} ${Math.floor(seg / 60)} min ${seg % 60} s`;
+  return (
+    <>
+      <PanelSection title="GameModeSync">
+        <PanelSectionRow><Field label={estado?.aparelho ?? "…"} description={estado?.nuvem ?? ""} /></PanelSectionRow>
+        <PanelSectionRow><Field label={t("automatico")} description={auto} /></PanelSectionRow>
+        <PanelSectionRow><ButtonItem layout="below" disabled={ocupado} onClick={() => fazer(() => pendentes("enviar"))}>⬆ {t("enviar")}</ButtonItem></PanelSectionRow>
+        <PanelSectionRow><ButtonItem layout="below" disabled={ocupado} onClick={() => fazer(() => pendentes("baixar"))}>⬇ {t("baixar")}</ButtonItem></PanelSectionRow>
+        <PanelSectionRow><ButtonItem layout="below" disabled={ocupado} onClick={() => fazer(() => sincronizar(""))}>⟳ {t("tudo")}</ButtonItem></PanelSectionRow>
+      </PanelSection>
+      <PanelSection title={t("jogos")}>
+        {(estado?.jogos ?? []).length === 0 && <PanelSectionRow><Field description={t("nenhum")} /></PanelSectionRow>}
+        {(estado?.jogos ?? []).map((j) => (
+          <PanelSectionRow key={j.id}>
+            <Field
+              label={j.nome}
+              description={
+                <span>
+                  <span style={{ color: CORES[j.cor] ?? CORES.cinza, fontWeight: 600 }}>● {j.texto}</span>
+                  {j.ultimo ? <><br /><span style={{ opacity: 0.7 }}>{j.ultimo}</span></> : null}
+                </span>
+              }
+              bottomSeparator="none"
+            />
+            {j.situacao === "Conflito" || j.situacao === "Estranho" ? (
+              <>
+                <ButtonItem layout="below" disabled={ocupado} onClick={() => perguntar(j.nome, t("confDeck"), () => fazer(() => enviar(j.id)))}>{t("ficarDeck")}</ButtonItem>
+                <ButtonItem layout="below" disabled={ocupado} onClick={() => perguntar(j.nome, t("confNuvem"), () => fazer(() => baixar(j.id)))}>{t("ficarNuvem")}</ButtonItem>
+              </>
+            ) : (
+              <ButtonItem layout="below" disabled={ocupado} onClick={() => fazer(() => sincronizar(j.id))}>{t("sincronizar")}</ButtonItem>
+            )}
+          </PanelSectionRow>
+        ))}
+      </PanelSection>
+    </>
+  );
+}
+
+export default definePlugin(() => ({
+  name: "GameModeSync",
+  titleView: <div className={staticClasses.Title}>GameModeSync</div>,
+  content: <Conteudo />,
+  icon: <FaSync />,
+  onDismount() {},
+}));

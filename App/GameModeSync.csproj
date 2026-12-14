@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- O app SEPARADO do GameModeSync: uma janela com o PainelSync. Depois a mesma tela entra no GameModeHub.
+       Publicar: dotnet publish GameModeSync.csproj -c Release -o <saida>  (um .exe só, não precisa instalar .NET) -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- só para o ícone perto do relógio (NotifyIcon) -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>GameModeSync.App</RootNamespace>
+    <AssemblyName>GameModeSync</AssemblyName>
+    <Version>0.9.0</Version>
+    <Product>GameModeSync</Product>
+    <Description>GameModeSync — saves iguais em todos os aparelhos</Description>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <StartupObject>GameModeSync.App.Programa</StartupObject>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <!-- Chave do app no Google (client_id/secret do Google Cloud). Fica FORA do projeto e NUNCA vai para o GitHub:
+       se o arquivo não existir (ex.: compilação do GitHub), o app sai sem Google Drive e a tela avisa. -->
+  <ItemGroup Condition="Exists('$(LOCALAPPDATA)\gmhb\google-oauth.json')">
+    <EmbeddedResource Include="$(LOCALAPPDATA)\gmhb\google-oauth.json" LogicalName="google-oauth.json" Link="google-oauth.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Core\GameModeSync.Core.csproj" />
+    <ProjectReference Include="..\Ui\GameModeSync.Ui.csproj" />
+  </ItemGroup>
+
+</Project>

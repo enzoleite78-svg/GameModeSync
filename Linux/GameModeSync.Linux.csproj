@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- GameModeSync para o LINUX (Steam Deck, 0.9): janela feita com Avalonia (roda no SteamOS sem instalar nada) e o
+       modo serviço ("servico", sem tela) que o systemd do usuário deixa rodando também no Modo Jogo, com a API local
+       do plugin do Decky. Publicar para o Deck:
+         dotnet publish GameModeSync.Linux.csproj -c Release -r linux-x64 -o <saida>
+       (um arquivo só, "GameModeSync", sem precisar de .NET no Deck). No Windows dá para rodar para testar a tela. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>GameModeSync.Linux</RootNamespace>
+    <AssemblyName>GameModeSync</AssemblyName>
+    <Version>0.9.0</Version>
+    <Product>GameModeSync</Product>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">linux-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <!-- Mesma chave do Google do app do Windows: fica FORA do projeto e nunca vai para o GitHub. -->
+  <ItemGroup Condition="Exists('$(LOCALAPPDATA)\gmhb\google-oauth.json')">
+    <EmbeddedResource Include="$(LOCALAPPDATA)\gmhb\google-oauth.json" LogicalName="google-oauth.json" Link="google-oauth.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.*" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.*" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.*" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.*" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Core\GameModeSync.Core.csproj" />
+  </ItemGroup>
+
+</Project>

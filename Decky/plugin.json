@@ -1,0 +1,11 @@
+{
+  "name": "GameModeSync",
+  "author": "e_Almeida25",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["saves", "sync", "cloud"],
+    "description": "Saves iguais em todos os aparelhos: mostra cada jogo do GameModeSync e tem Enviar agora / Baixar agora.",
+    "image": ""
+  }
+}

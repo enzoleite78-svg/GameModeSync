@@ -1,0 +1,70 @@
+# ======================================================================================================
+#  ARQUIVO: GameModeSync/Decky/main.py
+#  PARTE DE TRÁS do plugin do Decky. Não sincroniza nada sozinha: só conversa com o GameModeSync que já roda no
+#  Deck (o serviço instalado pelo app), pela API local http://127.0.0.1:5061 (só de dentro do aparelho).
+#  A senha da API fica em ~/.config/GameModeSync/api-token (o app cria; só o usuário lê).
+# ======================================================================================================
+import asyncio
+import json
+import os
+import urllib.error
+import urllib.request
+
+import decky
+
+PORTA = 5061
+
+
+def _token():
+    caminho = os.path.join(decky.DECKY_USER_HOME, ".config", "GameModeSync", "api-token")
+    with open(caminho, "r", encoding="utf-8") as f:
+        return f.read().strip()
+
+
+def _pedir(metodo, rota):
+    dados = b"" if metodo == "POST" else None
+    req = urllib.request.Request("http://127.0.0.1:%d%s" % (PORTA, rota), data=dados, method=metodo,
+                                 headers={"X-GMH-Token": _token()})
+    with urllib.request.urlopen(req, timeout=900) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+async def _chamar(metodo, rota):
+    try:
+        return await asyncio.to_thread(_pedir, metodo, rota)
+    except FileNotFoundError:
+        return {"ok": False, "erro": "sem-token"}
+    except urllib.error.HTTPError as e:
+        return {"ok": False, "erro": "token" if e.code == 401 else "http-%d" % e.code}
+    except (urllib.error.URLError, ConnectionError, TimeoutError):
+        return {"ok": False, "erro": "desligado"}
+    except Exception as e:  # nunca derrubar o plugin
+        decky.logger.error("GameModeSync: %s" % e)
+        return {"ok": False, "erro": str(e)}
+
+
+def _id(texto):
+    return "".join(c for c in str(texto) if c.isalnum())[:40]
+
+
+class Plugin:
+    async def estado(self):
+        return await _chamar("GET", "/api/estado")
+
+    async def sincronizar(self, jogo=""):
+        return await _chamar("POST", "/api/sincronizar" + ("?id=" + _id(jogo) if jogo else ""))
+
+    async def pendentes(self, tipo="enviar"):
+        return await _chamar("POST", "/api/pendentes?tipo=" + ("baixar" if tipo == "baixar" else "enviar"))
+
+    async def enviar(self, jogo):
+        return await _chamar("POST", "/api/enviar?id=" + _id(jogo))
+
+    async def baixar(self, jogo):
+        return await _chamar("POST", "/api/baixar?id=" + _id(jogo))
+
+    async def _main(self):
+        decky.logger.info("GameModeSync: plugin aberto")
+
+    async def _unload(self):
+        pass
