@@ -626,6 +626,11 @@ namespace GameModeSync
             A("use POST", "use POST", "usa POST");
             A("{0} foi para a nuvem (versão {1}). O Azahar/Citra dos PCs baixa sozinho.", "{0} went to the cloud (version {1}). Azahar/Citra on your PCs will download it by themselves.", "{0} fue a la nube (versión {1}). Azahar/Citra de los PC la descargan solos.");
 
+            // ---------- 0.9.1: baixar os apps do 3DS e do Switch ----------
+            A("Baixar o app do aparelho (copie para o cartão de memória dele):", "Download the device app (copy it to its memory card):", "Descargar la app del dispositivo (cópiala a su tarjeta de memoria):");
+            A("App do 3DS (.cia, FBI)", "3DS app (.cia, FBI)", "App de 3DS (.cia, FBI)");
+            A("App do 3DS (.3dsx)", "3DS app (.3dsx)", "App de 3DS (.3dsx)");
+            A("App do Switch (.nro)", "Switch app (.nro)", "App de Switch (.nro)");
             // ---------- 0.9: app do Linux / Steam Deck ----------
             A("Abra Configurações → Onde guardar e entre no Google Drive (faça isso no Modo Desktop: abre o navegador).", "Open Settings → Where to keep and sign in to Google Drive (do it in Desktop Mode: it opens the browser).", "Abre Configuración → Dónde guardar y entra en Google Drive (hazlo en el Modo Escritorio: abre el navegador).");
             A("Ainda não instalado", "Not installed yet", "Todavía no instalado");

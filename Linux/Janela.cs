@@ -442,7 +442,7 @@ namespace GameModeSync.Linux
             var c7 = new StackPanel { Spacing = 4 };
             c7.Children.Add(E.T(L.T("Sobre"), 16, null, true));
             c7.Children.Add(E.T(L.F("GameModeSync {0} · parte do projeto GameModeHub. Código escrito do zero.", Programa.Versao) + "\n" + L.F("dados em {0}", Amb.Pasta), 13, E.Fraco));
-            c7.Children.Add(E.Linha(E.B(L.T("Política de privacidade"), () => Navegador.Abrir("https://github.com/enzoleite78-svg/GameModeHub-Desktop/blob/main/PRIVACIDADE.md"))));
+            c7.Children.Add(E.Linha(E.B(L.T("Política de privacidade"), () => Navegador.Abrir("https://github.com/enzoleite78-svg/GameModeSync/blob/main/PRIVACIDADE.md"))));
             tudo.Children.Add(E.Cx(c7));
             return tudo;
         }

@@ -1,7 +1,7 @@
 // ======================================================================================================
 //  ARQUIVO: GameModeSync/App/Atualizador.cs
-//  Botão ATUALIZAR do app separado: procura no GitHub (repo GameModeHub-Desktop) a release mais nova com tag
-//  "gamemodesync-vX.Y.Z..." (pré-lançamentos contam), baixa GameModeSync.exe + SHA256SUMS.txt, confere o SHA-256,
+//  Botão ATUALIZAR do app separado: procura no GitHub (repo próprio GameModeSync, desde a 0.9.1) a release mais nova com tag
+//  "vX.Y.Z..." (ou a antiga "gamemodesync-vX.Y.Z..."; pré-lançamentos contam), baixa GameModeSync.exe + SHA256SUMS.txt, confere o SHA-256,
 //  renomeia o .exe que está rodando para GameModeSync.exe.anterior (backup), põe o novo no lugar e abre de novo.
 //  Se algo der errado no meio, desfaz e o .exe antigo continua. Teste: GMS_VERSAO_TESTE=0.1 finge versão antiga.
 // ======================================================================================================
@@ -19,7 +19,7 @@ namespace GameModeSync.App
 {
     public static class Atualizador
     {
-        const string Repo = "enzoleite78-svg/GameModeHub-Desktop";
+        const string Repo = "enzoleite78-svg/GameModeSync";
         const string Prefixo = "gamemodesync-v";
         static readonly HttpClient Http = Criar();
 
@@ -42,8 +42,11 @@ namespace GameModeSync.App
         /// <summary>"gamemodesync-v0.3.0-beta" -> 0.3.0 (null se não for do GameModeSync).</summary>
         public static Version DaTag(string tag)
         {
-            if (tag == null || !tag.StartsWith(Prefixo, StringComparison.OrdinalIgnoreCase)) return null;
-            var s = tag[Prefixo.Length..];
+            if (tag == null) return null;
+            string s;
+            if (tag.StartsWith(Prefixo, StringComparison.OrdinalIgnoreCase)) s = tag[Prefixo.Length..];
+            else if (tag.Length > 1 && (tag[0] == 'v' || tag[0] == 'V') && char.IsDigit(tag[1])) s = tag[1..];   // repo próprio: "v0.9.1-beta"
+            else return null;
             var fim = s.IndexOfAny(new[] { '-', '+' });
             if (fim >= 0) s = s[..fim];
             return Version.TryParse(s, out var v) ? Normal(v) : null;

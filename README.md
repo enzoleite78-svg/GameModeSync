@@ -114,8 +114,18 @@ A instalação cria o atalho no menu e um serviço do usuário que deixa o GameM
 **Plugin do Decky:** Decky → Configurações → Desenvolvedor → **Instalar plugin de um ZIP** → `GameModeSync-Decky.zip`. Depois é só apertar **"…"** no Modo Jogo.
 </details>
 
-<details>
+<details open>
 <summary><b>🔺 Nintendo 3DS e 🔴 Nintendo Switch</b></summary>
+
+**Baixe o app do aparelho** (os mesmos apps do GameModeHub; também tem botões para baixar dentro do GameModeSync, em Configurações):
+
+| Aparelho | Arquivo | Como instalar |
+|---|---|---|
+| 🔺 3DS (ícone no menu HOME) | [⬇ `GameModeHub-3DS.cia`](https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/GameModeHub-3DS.cia) | Copie para o cartão SD e instale com o **FBI** |
+| 🔺 3DS (Homebrew Launcher) | [⬇ `GameModeHub-3DS.3dsx`](https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/GameModeHub-3DS.3dsx) | Copie para `sdmc:/3ds/` |
+| 🔴 Switch | [⬇ `GameModeHub-Switch.nro`](https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/GameModeHub-Switch.nro) | Copie para `sdmc:/switch/` e abra pelo Homebrew Menu |
+
+Precisa de um aparelho desbloqueado (homebrew). Os saves do 3DS saem pelo **Checkpoint**; os do Switch voltam pelo **JKSV**.
 
 1. No PC: **Configurações → 3DS, Switch e RetroArch pela rede → Ligar o servidor**.
 2. No aparelho, abra o app **GameModeHub** (do 3DS ou do Switch) e pareie com o **código de 6 números** que aparece no PC.

@@ -357,7 +357,7 @@ namespace GameModeSync.Ui
                 botoesSobre.Add(Estilo.Botao(_nova != null ? L.F("Atualizar para a {0}", _nova.Versao) : L.T("Procurar atualização"), () => _ = ProcurarAtualizacaoAgora(), _nova != null));
             }
             sobre.Children.Add(Estilo.Txt(L.T("Créditos: as pastas de saves dos jogos de PC vêm do Ludusavi Manifest, de Matthew T. Kennerly (mtkennerly), licença MIT. Obrigado!"), 12, Estilo.Fraco));
-            botoesSobre.Add(Estilo.Botao(L.T("Política de privacidade"), () => AbrirSite("https://github.com/enzoleite78-svg/GameModeHub-Desktop/blob/main/PRIVACIDADE.md")));
+            botoesSobre.Add(Estilo.Botao(L.T("Política de privacidade"), () => AbrirSite("https://github.com/enzoleite78-svg/GameModeSync/blob/main/PRIVACIDADE.md")));
             botoesSobre.Add(Estilo.Botao("Ludusavi Manifest", () => AbrirSite(Ludusavi.Pagina)));
             sobre.Children.Add(Estilo.Linha(botoesSobre.ToArray()));
             p.Children.Add(Estilo.Caixa(sobre));
@@ -655,6 +655,13 @@ namespace GameModeSync.Ui
             c.Children.Add(Estilo.Txt(L.T("3DS, Switch e RetroArch pela rede (Wi-Fi de casa)"), 15, Estilo.Texto, true));
             c.Children.Add(Estilo.Txt(L.T("O app GameModeHub do 3DS manda o save que você exportou no Checkpoint DIRETO para a nuvem; o Azahar/Citra dos PCs baixa de lá. Para jogar no 3DS, você puxa o save mais novo pelo próprio app do 3DS."), 12, Estilo.Fraco));
             c.Children.Add(Estilo.Txt(L.T("O app GameModeHub do Switch manda o save do jogo DIRETO para a nuvem (jogo \"Saves do Switch\"). Para jogar no Switch, você traz o save mais novo pelo app do Switch e restaura pelo JKSV."), 12, Estilo.Fraco));
+            // os apps dos aparelhos (os mesmos do GameModeHub), na página de lançamentos do GameModeSync
+            const string baixar = "https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/";
+            c.Children.Add(Estilo.Txt(L.T("Baixar o app do aparelho (copie para o cartão de memória dele):"), 12, Estilo.Fraco));
+            c.Children.Add(Estilo.Linha(
+                Estilo.Botao(L.T("App do 3DS (.cia, FBI)"), () => AbrirSite(baixar + "GameModeHub-3DS.cia")),
+                Estilo.Botao(L.T("App do 3DS (.3dsx)"), () => AbrirSite(baixar + "GameModeHub-3DS.3dsx")),
+                Estilo.Botao(L.T("App do Switch (.nro)"), () => AbrirSite(baixar + "GameModeHub-Switch.nro"))));
             var liga = Estilo.Marcar(L.T("Ligar o servidor da rede de casa (para o 3DS conversar com o GameModeSync)"), e.ServidorLigado);
             AoMudar(liga, v => { Ambiente.Mudar(s => s.ServidorLigado = v); LigarServidor(); AbrirAba(Aba.Configuracoes); });
             c.Children.Add(liga);
