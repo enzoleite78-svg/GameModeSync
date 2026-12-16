@@ -6,3 +6,16 @@ node_modules/
 dist/
 *.user
 *.pdb
+
+# Segredos: nunca subir
+.env
+.env.*
+*.pfx
+*.p12
+*.pem
+*.key
+*.keystore
+*.jks
+google-oauth.json
+keystore-pass.txt
+api-token
