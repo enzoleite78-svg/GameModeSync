@@ -146,7 +146,7 @@ Coloque o microSD do R4 no leitor do PC: os saves vão sozinhos para a nuvem. Em
 
 ## 🎯 Emuladores que ele conhece
 
-RetroArch · Cemu (Wii U) · Dolphin (GameCube e Wii) · PCSX2 (PS2) · DuckStation (PS1) · PPSSPP (PSP) · RPCS3 (PS3) · Vita3K (PS Vita) · Azahar / Lime3DS / Citra (3DS) · Eden / Ryujinx (Switch) · melonDS (DS) · Pokémon Fulldex · xemu (Xbox) — e **milhares de jogos de PC** pelo Ludusavi Manifest. Qualquer outra pasta também pode ser adicionada à mão.
+RetroArch · Cemu (Wii U) · Dolphin (GameCube e Wii) · PCSX2 (PS2) · DuckStation (PS1) · PPSSPP (PSP) · RPCS3 (PS3) · Vita3K (PS Vita) · Azahar / Lime3DS / Citra (3DS) · Eden / Ryujinx (Switch) — e **milhares de jogos de PC** pelo Ludusavi Manifest. No Steam Deck também **melonDS** (DS) e **xemu** (Xbox), nas pastas do EmuDeck, Flatpak e AppImage. No PC, o **melonDS** e o **Pokémon Fulldex** entram pelo cartão R4. Qualquer outra pasta também pode ser adicionada à mão.
 
 ## 🔒 Privacidade
 

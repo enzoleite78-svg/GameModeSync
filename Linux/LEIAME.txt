@@ -1,5 +1,5 @@
-GameModeSync para Steam Deck (Linux) — 0.9 beta
-================================================
+GameModeSync para Steam Deck (Linux) — beta
+===========================================
 
 INSTALAR (uma vez, no Modo Desktop):
  1. Extraia esta pasta (por exemplo em Downloads).
@@ -19,4 +19,4 @@ PLUGIN DO DECKY (botão "…" no Modo Jogo):
  Ele mostra cada jogo deste Deck e tem Enviar agora / Baixar agora / Sincronizar tudo.
 
 Dados: ~/.config/GameModeSync. Política de privacidade:
-https://github.com/enzoleite78-svg/GameModeHub-Desktop/blob/main/PRIVACIDADE.md
+https://github.com/enzoleite78-svg/GameModeSync/blob/main/PRIVACIDADE.md
