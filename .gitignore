@@ -19,3 +19,13 @@ dist/
 google-oauth.json
 keystore-pass.txt
 api-token
+
+# Apps do 3DS e do Switch: o que a compilacao gera
+3DS/build/
+Switch/build/
+*.elf
+*.3dsx
+*.smdh
+*.nro
+*.nacp
+*.cia
