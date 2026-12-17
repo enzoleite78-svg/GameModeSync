@@ -18,8 +18,8 @@ namespace GameModeSync.Linux
 {
     public static class Programa
     {
-        public const string Versao = "0.11 beta";
-        public static readonly Version VersaoNumero = new(0, 11, 0);
+        public const string Versao = "0.12 beta";
+        public static readonly Version VersaoNumero = new(0, 12, 0);
         public static Nucleo Nucleo { get; private set; }
 
         [STAThread]

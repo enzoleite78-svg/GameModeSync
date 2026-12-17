@@ -65,6 +65,7 @@ namespace GameModeSync
             try
             {
                 if (e.Provedor == "pasta" && !string.IsNullOrWhiteSpace(e.ProvedorPasta)) Motor = new Motor(Ambiente, new ProvedorPasta(e.ProvedorPasta));
+                else if (e.Provedor=="webdav") Motor=new Motor(Ambiente,ProvedorWebDav.Abrir(new CofreLinux(Ambiente.Pasta,true)));
                 else if (e.Provedor == "google")
                 {
                     if (Login == null) AvisoNuvem = L.T("Google Drive escolhido, mas esta cópia do GameModeSync foi compilada sem a chave do Google.");
@@ -310,11 +311,18 @@ namespace GameModeSync
                             var v = j.Nuvem?.Atual;
                             return new
                             {
+                                perfis = j.Perfis.Where(x=>x.Id!=j.Id).Select(x=>new {id=x.Id,nome=GameModeSync.Motor.Rotulo(x)}),
                                 id = j.Id, nome = j.Nome, situacao = j.Situacao.ToString(), cor, texto, detalhe = j.Detalhe,
                                 ultimo = v == null ? null : L.F("Versão {0} · {1} · {2}", v.Numero, v.NomeAparelho, L.Ha(v.QuandoUtc)),
                             };
                         }).ToList(),
                     });
+                }
+                case "/api/perfil" when p.Metodo == "POST":
+                {
+                    if (Motor == null || Ambiente.Jogo(p.Q("id"))==null) return Servidor.Erro("id");
+                    var troca=await Motor.TrocarPerfilAsync(p.Q("id"),p.Q("perfil"));
+                    return Servidor.Json(new {ok=troca.Ok,mensagem=troca.Mensagem});
                 }
                 case "/api/versoes" when p.Metodo == "GET":
                 case "/api/voltar" when p.Metodo == "POST":

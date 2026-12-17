@@ -229,6 +229,7 @@ namespace GameModeSync
                     if (l.Topo == null) return Txt(409, "parent missing (use MKCOL)");
                     Directory.CreateDirectory(Path.GetDirectoryName(l.Local));   // pastas dentro de saves/states: cria sozinho
                 }
+                if (l.Topo != null && SavePokemon.Corrompido(temp)) { _amb.Registro.Erro(SavePokemon.Alerta); return Txt(409,SavePokemon.Alerta); }
                 bool existia = File.Exists(l.Local);
                 if (existia && l.Topo != null && Pastas.Hash(temp).emBranco && !Pastas.Hash(l.Local).emBranco)
                 {
@@ -267,6 +268,7 @@ namespace GameModeSync
             if (!Directory.Exists(Path.GetDirectoryName(para.Local))) return Txt(409, "destination folder missing");
             if (Directory.Exists(para.Local)) return Txt(403, "destination is a folder");
             bool sobrescrever = !(p.Cabecalhos.TryGetValue("Overwrite", out var ow) && ow.Trim().Equals("F", StringComparison.OrdinalIgnoreCase));
+            if (para.Topo != null && SavePokemon.Corrompido(de.Local)) { _amb.Registro.Erro(SavePokemon.Alerta); return Txt(409,SavePokemon.Alerta); }
             bool existia = File.Exists(para.Local);
             if (existia && !sobrescrever) return Txt(412, "destination exists");
             if (string.Equals(de.Local, para.Local, StringComparison.OrdinalIgnoreCase)) return Txt(403, "same file");

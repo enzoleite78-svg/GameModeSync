@@ -40,7 +40,14 @@ Você joga no PC, continua no Steam Deck, passa pelo 3DS... e o save vai junto. 
 - ⚡ **Manda só o que mudou.** Saves grandes não sobem inteiros de novo.
 - 🎮 **Feito para jogar.** Plugin no menu "…" do Steam Deck, notificações no Windows, tema claro e escuro, três idiomas.
 
-## Novidades da 0.11 beta em teste
+## Novidades da 0.12 beta em teste
+
+- **Pokémon de DS**. Em conflitos e versões, compare treinador, tempo, insígnias e equipe nas gerações 4 e 5. Se as duas cópias internas reconhecidas falharem na conferência, o envio automático para. O app lê o arquivo sem tentar repará-lo.
+- **Mais de uma partida**. Em **Saves deste jogo…**, crie uma partida vazia ou copie a atual. Feche o emulador antes de trocar. Cada aparelho escolhe sua partida e cada partida tem seu próprio histórico. 3DS, Switch e R4 usam o Principal.
+- **Save states**. Em **Opções…**, escolha se quer sincronizar também os estados do emulador. Por padrão eles vão junto. Ao desligar, os arquivos atuais ficam onde estão. Para trocar de emulador ou sistema, prefira salvar dentro do jogo.
+- **WebDAV**. Informe o endereço HTTPS da pasta, usuário e senha de aplicativo no próprio GameModeSync. Use o mesmo destino nos dois aparelhos. O teste de conexão verifica se o servidor respeita as condições de gravação para evitar sobrescrever outra atualização. Os jogos removidos vão para `GameModeSync/lixeira/`. A validação até aqui usou um servidor simulado.
+
+## Recursos da 0.11 beta
 
 - **Save menor que o esperado.** Se a nuvem tem mais de 64 KB e o save local ficou abaixo de um quarto desse tamanho, o envio automático para. Confira o conteúdo antes de escolher **Enviar mesmo assim**. Para jogos que encolhem normalmente, ajuste o aviso nas opções do jogo.
 - **Conferir agora.** Em Configurações → Cópia de tudo, confira os pacotes da nuvem, as versões marcadas para sempre, os ZIPs automáticos e a leitura das cópias locais. O app avisa se encontrar problemas e deixa a decisão de restaurar com você.
@@ -204,6 +211,8 @@ cd Decky && npm install && npm run build
 Para o login do Google é preciso um cliente OAuth próprio ("App para computador") em `%LOCALAPPDATA%\gmhb\google-oauth.json` ou na variável `GMS_GOOGLE_CHAVE` — ele **nunca** vai para o repositório.
 
 ## 💚 Créditos
+
+O leitor de Pokémon é próprio. Referências sobre [saves da geração 4](https://bulbapedia.bulbagarden.net/wiki/Save_data_structure_in_Generation_IV), [dados da equipe](https://bulbapedia.bulbagarden.net/wiki/Pok%C3%A9mon_data_structure_(Generation_IV)), [rodapé da geração 5](https://projectpokemon.org/home/forums/topic/10422-save-research-bw/), [tamanhos dos blocos](https://github.com/kwsch/PKHeX/tree/master/PKHeX.Core/Saves/Access) e [nomes das espécies](https://github.com/PokeAPI/pokeapi/blob/master/data/v2/csv/pokemon_species_names.csv).
 
 - **[Ludusavi Manifest](https://github.com/mtkennerly/ludusavi-manifest)** — de Matthew T. Kennerly ([mtkennerly](https://github.com/mtkennerly)), licença MIT. O banco aberto com as pastas de saves de milhares de jogos de PC. Muito obrigado!
 - **[Avalonia](https://avaloniaui.net/)** (MIT) — a janela do app no Linux.

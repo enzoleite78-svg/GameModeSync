@@ -12,7 +12,12 @@ namespace GameModeSync
     public sealed class CofreLinux : ICofre
     {
         readonly string _arquivo, _chave;
-        public CofreLinux(string pasta) { _arquivo = Path.Combine(pasta, "google.bin"); _chave = Path.Combine(pasta, "google.chave"); }
+        public CofreLinux(string pasta,bool webdav=false)
+        {
+            string nome=webdav ? "webdav" : "google";
+            _arquivo=Path.Combine(pasta,nome+".bin");
+            _chave=Path.Combine(pasta,nome+".chave");
+        }
 
         static void SoEu(string f) { if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(f, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
 

@@ -190,6 +190,19 @@ namespace GameModeSync.Linux
             finally { _atualizando = false; }
         }
 
+        async void MostrarPokemon(StackPanel painel, JogoNuvem jogo, Versao versao)
+        {
+            if (versao == null || !versao.Arquivos.Any(a => SavePokemon.Candidato(a.Tamanho))) return;
+            var linha = E.T("",13);
+            painel.Children.Add(linha);
+            try
+            {
+                var resumo = await M.ResumoPokemonAsync(jogo,versao);
+                if (resumo != null) linha.Text = L.F("Nuvem • {0}",resumo);
+            }
+            catch (Exception ex) { Amb.Registro.Info(ex.Message); }
+        }
+
         Control Cartao(EstadoJogo j)
         {
             var p = new StackPanel { Spacing = 3 };
@@ -200,6 +213,16 @@ namespace GameModeSync.Linux
             cab.Children.Add(E.T(j.Nome, 17, null, true));
             p.Children.Add(cab);
             if (j.Local != null) p.Children.Add(E.T(L.F("Pasta neste aparelho: {0}", j.Local.Pasta), 12, E.Fraco));
+            if (j.Local?.IgnorarStates != true && (j.Retrato?.Arquivos.Any(a=>Pastas.EhState(a.Caminho))==true || j.Nuvem?.Atual?.Arquivos.Any(a=>Pastas.EhState(a.Caminho))==true))
+            {
+                p.Children.Add(E.T(L.T("Inclui save states"),12));
+                if (GameModeSync.Motor.AvisoState(j.Local,j.Nuvem?.Atual) is string alertaState) p.Children.Add(E.T(alertaState,13));
+            }
+            if (j.Situacao is Situacao.Conflito or Situacao.Estranho)
+            {
+                if (j.Retrato?.Pokemon != null) p.Children.Add(E.T(L.F("Neste aparelho • {0}", j.Retrato.Pokemon),13));
+                MostrarPokemon(p,j.Nuvem,j.Nuvem?.Atual);
+            }
             if (!string.IsNullOrWhiteSpace(j.Detalhe)) p.Children.Add(E.T(j.Detalhe, 13, E.Fraco));
             if (j.Nuvem?.Atual is { } v) p.Children.Add(E.T(L.F("Versão {0} · {1} · {2}", v.Numero, v.NomeAparelho, L.Ha(v.QuandoUtc)), 12, E.Fraco));
             var botoes = new List<Control>();
@@ -222,13 +245,23 @@ namespace GameModeSync.Linux
                         if (await Perguntar(j.Nome, L.T("O save da NUVEM vem para este aparelho. O deste aparelho fica guardado numa cópia antes. Continuar?"))) await Sincronizar(j.Id, Escolha.FicarComNuvem);
                     }));
                 }
+                botoes.Add(E.B(L.T("Saves deste jogo…"), () => _ = MenuPerfis(j)));
                 botoes.Add(E.B(L.T("Opções…"), async () =>
                     {
-                        bool ignorar = await Perguntar(j.Nome, L.T("Não avisar quando o save diminuir") + "?");
-                        Amb.Mudar(s => j.Local.IgnorarReducao = ignorar);
+                        var reduzir = new CheckBox { Content=L.T("Não avisar quando o save diminuir"),IsChecked=j.Local.IgnorarReducao };
+                        var states = new CheckBox { Content=L.T("Save states • sincronizar junto"),IsChecked=!j.Local.IgnorarStates };
+                        var opcoes = new StackPanel();
+                        opcoes.Children.Add(reduzir); opcoes.Children.Add(states);
+                        var janela=Dialogo(j.Nome,opcoes);
+                        opcoes.Children.Add(E.B(L.T("Salvar"),() =>
+                        {
+                            Amb.Mudar(s=>{ j.Local.IgnorarReducao=reduzir.IsChecked==true; j.Local.IgnorarStates=states.IsChecked!=true; });
+                            janela.Close();
+                        }));
+                        await janela.ShowDialog(this);
                         await Atualizar();
                     }));
-                    botoes.Add(E.B(L.T("Versões…"), () => _ = Versoes(j)));
+                botoes.Add(E.B(L.T("Versões…"), () => _ = Versoes(j)));
                 botoes.Add(E.B(L.T("Tirar deste aparelho"), async () =>
                 {
                     if (!await Perguntar(j.Nome, L.T("Tirar este jogo deste aparelho? Nada é apagado: os saves ficam na pasta e na nuvem."))) return;
@@ -361,6 +394,49 @@ namespace GameModeSync.Linux
             await w.ShowDialog(this);
         }
 
+        async Task MenuPerfis(EstadoJogo j)
+        {
+            var motor = M;
+            var p = new StackPanel();
+            var nome = new TextBox();
+            p.Children.Add(E.T(L.T("Nome do save"),14));
+            p.Children.Add(nome);
+            Window w = null;
+            async Task Executar(Func<Task<string>> acao,string pergunta=null)
+            {
+                w.Close();
+                if (pergunta!=null && !await Perguntar(j.Nome,pergunta)) return;
+                string erro;
+                try { erro = await acao(); }
+                catch(Exception ex) { erro=ex.Message; }
+                if (erro!=null) await Avisar(j.Nome,erro);
+                await Atualizar();
+            }
+            p.Children.Add(E.Linha(
+                E.B(L.T("Copiar o atual"),()=>_ = Executar(async ()=>(await motor.CriarPerfilAsync(j.Id,nome.Text)).erro)),
+                E.B(L.T("Criar vazio"),()=>_ = Executar(async ()=>(await motor.CriarPerfilAsync(j.Id,nome.Text,false)).erro))));
+            foreach (var perfil in j.Perfis)
+            {
+                var rotulo=GameModeSync.Motor.Rotulo(perfil);
+                p.Children.Add(E.T((perfil.Id==j.Id ? "✓ " : "")+rotulo,15));
+                var acoes=new List<Control>();
+                if (perfil.Id!=j.Id)
+                    acoes.Add(E.B(L.T("Trocar save"),()=>_ = Executar(async ()=>
+                    {
+                        var r=await motor.TrocarPerfilAsync(j.Id,perfil.Id);
+                        return r.Ok ? null : r.Mensagem;
+                    },L.F("Guardar o save atual e trocar para {0}?",rotulo))));
+                if (perfil.PerfilDe!=null)
+                {
+                    acoes.Add(E.B(L.T("Renomear"),()=>_ = Executar(()=>motor.RenomearPerfilAsync(perfil.Id,nome.Text))));
+                    if (perfil.Id!=j.Id) acoes.Add(E.B(L.T("Tirar"),()=>_ = Executar(()=>motor.TirarPerfilAsync(perfil.Id),L.F("Mover {0} para a lixeira da nuvem?",rotulo))));
+                }
+                p.Children.Add(E.Linha(acoes.ToArray()));
+            }
+            w=Dialogo(L.T("Saves deste jogo…"),p);
+            await MostrarDialogo(w,"Perfis");
+        }
+
         async Task Versoes(EstadoJogo j)
         {
             var n = await M.JogoAsync(j.Id);
@@ -385,9 +461,10 @@ namespace GameModeSync.Linux
                 }
                 linha.Children.Add(E.T(L.F("Versão {0} · {1} · {2}", v.Numero, v.NomeAparelho, L.Data(v.QuandoUtc.ToLocalTime())) + (v == n.Atual ? "  (" + L.T("atual") + ")" : ""), 14));
                 p.Children.Add(linha);
+                MostrarPokemon(p,n,v);
             }
             w = Dialogo(L.T("Versões…"), p, 640);
-            await w.ShowDialog(this);
+            await MostrarDialogo(w,"Versoes");
         }
 
         // =============================== ATIVIDADE ===============================
@@ -590,6 +667,28 @@ namespace GameModeSync.Linux
                     Amb.Mudar(s => { s.Provedor = "pasta"; s.ProvedorPasta = pasta; });
                     _n.MontarMotor(); Recarregar();
                 })));
+            var url=new TextBox { Text="https://" };
+            var usuario=new TextBox();
+            var senha=new TextBox { PasswordChar='●' };
+            c1.Children.Add(E.T("WebDAV · "+L.T("Endereço HTTPS"),14,null,true));
+            c1.Children.Add(url);
+            c1.Children.Add(E.T(L.T("Usuário WebDAV"))); c1.Children.Add(usuario);
+            c1.Children.Add(E.T(L.T("Senha de app"))); c1.Children.Add(senha);
+            Button conectar=null;
+            conectar=E.B(L.T("Conectar WebDAV"),async () =>
+            {
+                conectar.IsEnabled=false;
+                try
+                {
+                    var conta=new ProvedorWebDav.Conta(url.Text?.Trim(),usuario.Text?.Trim(),senha.Text);
+                    if (!await ProvedorWebDav.ConfigurarAsync(Amb,new CofreLinux(Amb.Pasta,true),conta,
+                        ()=>Perguntar(L.T("Trocar de nuvem"),L.T("Ao trocar, os jogos deste aparelho serão desvinculados. Os saves serão preservados. Continuar?")))) return;
+                    _n.MontarMotor(); Recarregar();
+                }
+                catch(Exception ex) { await Avisar("WebDAV",ex.Message); }
+                finally { senha.Text=""; conectar.IsEnabled=true; }
+            });
+            c1.Children.Add(E.Linha(conectar));
             tudo.Children.Add(E.Cx(c1));
 
             // este aparelho
@@ -734,9 +833,29 @@ namespace GameModeSync.Linux
         }
 
         /// <summary>SÓ PARA TESTE (GMS_FOTO): fotografa as três abas e fecha.</summary>
+        string _fotoDialogo;
+        async Task MostrarDialogo(Window w,string nome)
+        {
+            if (_fotoDialogo==null) { await w.ShowDialog(this); return; }
+            var tarefa=w.ShowDialog(this);
+            try
+            {
+                await Task.Delay(800);
+                using var imagem=new RenderTargetBitmap(new PixelSize((int)w.Bounds.Width,(int)w.Bounds.Height));
+                imagem.Render(w);
+                imagem.Save(_fotoDialogo+nome+".png");
+            }
+            finally { w.Close(); }
+            await tarefa;
+        }
+
         async Task Fotografar(string pasta)
         {
             Directory.CreateDirectory(pasta);
+            _fotoDialogo=Path.Combine(pasta,$"linux-{L.Atual}-");
+            var jogo=M == null ? null : (await M.VerTodosAsync()).FirstOrDefault(x=>x.Nuvem?.Nome=="A · Platinum");
+            if (jogo!=null) { await MenuPerfis(jogo); await Versoes(jogo); }
+            _fotoDialogo=null;
             for (int i = 0; i < 3; i++)
             {
                 _abas.SelectedIndex = i;

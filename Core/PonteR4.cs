@@ -192,7 +192,7 @@ namespace GameModeSync
         {
             var id = _amb.Estado.R4Jogo;
             if (!string.IsNullOrEmpty(id) && await m.JogoAsync(id) != null) return id;
-            var existente = (await m.JogosDaNuvemAsync()).FirstOrDefault(j => j.Nome == "Saves do R4");
+            var existente = (await m.JogosDaNuvemAsync()).FirstOrDefault(j => j.PerfilDe==null && j.Nome == "Saves do R4");
             id = existente?.Id ?? await m.CriarJogoSoNaNuvemAsync("Saves do R4");
             _amb.Mudar(s => s.R4Jogo = id);
             return id;
@@ -507,7 +507,8 @@ namespace GameModeSync
         {
             if (string.IsNullOrEmpty(pasta)) return null;
             string cheia; try { cheia = Path.GetFullPath(pasta).TrimEnd('\\'); } catch { return null; }
-            return _amb.Estado.Jogos.FirstOrDefault(j => !string.IsNullOrEmpty(j.Pasta) && string.Equals(Path.GetFullPath(j.Pasta).TrimEnd('\\'), cheia, StringComparison.OrdinalIgnoreCase))?.Id;
+            var local=_amb.Estado.Jogos.FirstOrDefault(j => !string.IsNullOrEmpty(j.Pasta) && string.Equals(Path.GetFullPath(j.Pasta).TrimEnd('\\'), cheia, StringComparison.OrdinalIgnoreCase));
+            return local?.Principal ?? local?.Id;
         }
 
         /// <summary>Põe a pasta do Fulldex ou do melonDS no GameModeSync (liga ao jogo da nuvem de mesmo nome, se já existir). Devolve o erro ou null.</summary>

@@ -14,6 +14,8 @@ namespace GameModeSync
 {
     public sealed class Retrato
     {
+        public string Pokemon { get; init; }
+        public bool PokemonRuim { get; init; }
         public string Pasta { get; init; }
         public string Erro { get; init; }
         public List<ArquivoInfo> Arquivos { get; init; } = new();
@@ -42,22 +44,33 @@ namespace GameModeSync
             return caminhoRelativo.Split('/').Any(p => p.Equals(".stfolder", StringComparison.OrdinalIgnoreCase) || p.Equals(".stversions", StringComparison.OrdinalIgnoreCase));
         }
 
-        public static Retrato Olhar(string pasta)
+        public static bool EhState(string caminho) => System.Text.RegularExpressions.Regex.IsMatch(
+            caminho ?? "", @"\.(?:state(?:\d+|\.auto)?|ss\d+|st\d+|mln|savestate|zs[0-9t]|sgm|ds\d+|p2s|ppst|bst)$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        public static Retrato Olhar(string pasta,bool ignorarStates=false)
         {
             try
             {
                 if (string.IsNullOrWhiteSpace(pasta) || !Directory.Exists(pasta)) return new Retrato { Pasta = pasta, Erro = L.T("A pasta não existe.") };
                 var raiz = Path.GetFullPath(pasta);
+                string pokemon = null; bool pokemonRuim = false;
                 var lista = new List<ArquivoInfo>();
                 long bytes = 0; DateTime? novo = null; bool algumComDado = false;
                 var op = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, MaxRecursionDepth = 16, AttributesToSkip = FileAttributes.ReparsePoint };
                 foreach (var arq in Directory.EnumerateFiles(raiz, "*", op))
                 {
                     var rel = Path.GetRelativePath(raiz, arq).Replace('\\', '/');
-                    if (Ignorado(rel)) continue;
+                    if (Ignorado(rel) || (ignorarStates && EhState(rel))) continue;
                     if (lista.Count >= MaxArquivos) return new Retrato { Pasta = pasta, Erro = L.F("A pasta tem mais de {0} arquivos: não parece uma pasta de saves.", MaxArquivos) };
                     var fi = new FileInfo(arq);
                     var (sha, branco) = Hash(arq);
+                    if (SavePokemon.Candidato(fi.Length))
+                    {
+                        var resumo = SavePokemon.Arquivo(arq,out var ruim);
+                        pokemonRuim |= ruim;
+                        if (resumo != null) pokemon = (pokemon == null ? "" : pokemon + "\n") + resumo;
+                    }
                     if (!branco) algumComDado = true;
                     bytes += fi.Length;
                     if (bytes > MaxBytes) return new Retrato { Pasta = pasta, Erro = L.T("A pasta passa de 4 GB: não parece uma pasta de saves.") };
@@ -65,7 +78,7 @@ namespace GameModeSync
                     lista.Add(new ArquivoInfo { Caminho = rel, Tamanho = fi.Length, Sha256 = sha });
                 }
                 lista.Sort((a, b) => string.CompareOrdinal(a.Caminho.ToLowerInvariant(), b.Caminho.ToLowerInvariant()));
-                return new Retrato { Pasta = pasta, Arquivos = lista, Bytes = bytes, MaisNovoUtc = novo, EmBranco = lista.Count > 0 && !algumComDado };
+                return new Retrato { Pasta = pasta, Pokemon = pokemon, PokemonRuim = pokemonRuim, Arquivos = lista, Bytes = bytes, MaisNovoUtc = novo, EmBranco = lista.Count > 0 && !algumComDado };
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

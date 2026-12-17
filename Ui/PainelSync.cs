@@ -587,6 +587,7 @@ namespace GameModeSync.Ui
             try
             {
                 if (e.Provedor == "pasta" && !string.IsNullOrWhiteSpace(e.ProvedorPasta)) Motor = new Motor(Ambiente, new ProvedorPasta(e.ProvedorPasta));
+                else if (e.Provedor=="webdav") Motor=new Motor(Ambiente,ProvedorWebDav.Abrir(new CofreWindows(Path.Combine(Ambiente.Pasta,"webdav.bin"))));
                 else if (e.Provedor == "google")
                 {
                     var login = Login();
@@ -1368,6 +1369,16 @@ namespace GameModeSync.Ui
             if (st == L.T("App desatualizado")) { detalhe = Motor.Bloqueio; ruim = true; }
             p.Children.Add(Estilo.Txt(detalhe, 12, ruim || (falhou != null && j.Situacao is Situacao.Enviar or Situacao.Baixar) ? cor : Estilo.Fraco));
 
+            if (j.Local?.IgnorarStates != true && (j.Retrato?.Arquivos.Any(a=>Pastas.EhState(a.Caminho))==true || j.Nuvem?.Atual?.Arquivos.Any(a=>Pastas.EhState(a.Caminho))==true))
+            {
+                p.Children.Add(Estilo.Txt(L.T("Inclui save states"),12));
+                if (GameModeSync.Motor.AvisoState(j.Local,j.Nuvem?.Atual) is string alertaState) p.Children.Add(Estilo.Txt(alertaState,13));
+            }
+            if (j.Situacao is Situacao.Conflito or Situacao.Estranho)
+            {
+                if (j.Retrato?.Pokemon != null) p.Children.Add(Estilo.Txt(L.F("Neste aparelho • {0}", j.Retrato.Pokemon),13));
+                MostrarPokemon(p,j.Nuvem,j.Nuvem?.Atual);
+            }
             var a = j.Nuvem?.Atual;
             if (a != null)
                 p.Children.Add(Estilo.Txt(L.F("Nuvem: versão {0}, de {1}, {2}, {3} arquivo(s), {4}", a.Numero, a.NomeAparelho, L.Data(a.QuandoUtc.ToLocalTime()), a.Arquivos.Count, Pastas.Tamanho(a.Arquivos.Sum(x => x.Tamanho)))
@@ -1403,6 +1414,7 @@ namespace GameModeSync.Ui
                 botoes.Add(Estilo.Botao(L.T("Sincronizar agora"), () => _ = Sincronizar(j.Id, j.Nome, Escolha.Auto), j.Situacao is Situacao.Enviar or Situacao.Baixar or Situacao.Juntar));
             if (j.Local != null) botoes.Add(Estilo.Botao("📂 " + L.T("Abrir pasta"), () => AbrirPasta(j.Local.Pasta)));
             if (j.Nuvem != null) botoes.Add(Estilo.Botao("📋 " + L.T("Detalhes…"), () => Detalhes(j)));
+            if (j.Local != null) botoes.Add(Estilo.Botao(L.T("Saves deste jogo…"), () => _ = MenuPerfis(j)));
             botoes.Add(Estilo.Botao(L.T("Opções…"), () => Opcoes(j)));
             foreach (var b in botoes) if (b is Button bt) bt.IsEnabled = livre;
             p.Children.Add(Estilo.Linha(botoes.ToArray()));
@@ -1420,6 +1432,19 @@ namespace GameModeSync.Ui
                 if (!r.Ok) Estilo.Avisar(Dono, nome, r.Mensagem, true);
             }
             finally { _ocupados.Remove(id); await Atualizar(); }
+        }
+
+        async void MostrarPokemon(StackPanel painel, JogoNuvem jogo, Versao versao)
+        {
+            if (versao == null || !versao.Arquivos.Any(a => SavePokemon.Candidato(a.Tamanho))) return;
+            var linha = Estilo.Txt("",13);
+            painel.Children.Add(linha);
+            try
+            {
+                var resumo = await Motor.ResumoPokemonAsync(jogo,versao);
+                if (resumo != null) linha.Text = L.F("Nuvem • {0}",resumo);
+            }
+            catch (Exception ex) { Ambiente.Registro.Info(ex.Message); }
         }
 
         async Task Escolher(EstadoJogo j, Escolha e)
@@ -1529,6 +1554,27 @@ namespace GameModeSync.Ui
             return d.ShowDialog(dono) == true ? d.FolderName : null;
         }
 
+        string _fotoDialogo;
+        void FotoDialogo(Window w,string nome)
+        {
+            if (_fotoDialogo==null) return;
+            w.ContentRendered += async (_,_) =>
+            {
+                await Task.Delay(500);
+                var el=(FrameworkElement)w.Content;
+                var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)el.ActualWidth,(int)el.ActualHeight,96,96,PixelFormats.Pbgra32);
+                var fundo=new DrawingVisual();
+                using (var dc=fundo.RenderOpen()) dc.DrawRectangle(Estilo.Fundo,null,new Rect(0,0,el.ActualWidth,el.ActualHeight));
+                bitmap.Render(fundo);
+                bitmap.Render(el);
+                var png=new System.Windows.Media.Imaging.PngBitmapEncoder();
+                png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                using var f=File.Create(_fotoDialogo+nome+".png");
+                png.Save(f);
+                w.Close();
+            };
+        }
+
         void EscolherNuvem()
         {
             var est = Ambiente.Estado;
@@ -1551,6 +1597,29 @@ namespace GameModeSync.Ui
                 if (_aba == Aba.Configuracoes) AbrirAba(Aba.Configuracoes); else _ = Atualizar();
             }) : null;
             p.Children.Add(Estilo.Linha(entrar, sair));
+            var url=Estilo.Campo("https://");
+            var usuario=Estilo.Campo("");
+            var senha=new PasswordBox { Padding=new Thickness(6),Margin=new Thickness(0,4,0,6) };
+            p.Children.Add(Estilo.Txt("WebDAV · "+L.T("Endereço HTTPS"),14,Estilo.Texto,true));
+            p.Children.Add(url);
+            p.Children.Add(Estilo.Txt(L.T("Usuário WebDAV"),13)); p.Children.Add(usuario);
+            p.Children.Add(Estilo.Txt(L.T("Senha de app"),13)); p.Children.Add(senha);
+            Button conectar=null;
+            conectar=Estilo.Botao(L.T("Conectar WebDAV"),async () =>
+            {
+                conectar.IsEnabled=false;
+                try
+                {
+                    var conta=new ProvedorWebDav.Conta(url.Text.Trim(),usuario.Text.Trim(),senha.Password);
+                    var cofre=new CofreWindows(Path.Combine(Ambiente.Pasta,"webdav.bin"));
+                    if (!await ProvedorWebDav.ConfigurarAsync(Ambiente,cofre,conta,()=>Task.FromResult(Estilo.Perguntar(w,L.T("Trocar de nuvem"),L.T("Ao trocar, os jogos deste aparelho serão desvinculados. Os saves serão preservados. Continuar?"))))) return;
+                    MontarMotor(); w.Close();
+                    if (_aba==Aba.Configuracoes) AbrirAba(Aba.Configuracoes); else await Atualizar();
+                }
+                catch (Exception ex) { Estilo.Avisar(w,"WebDAV",ex.Message,true); }
+                finally { senha.Clear(); conectar.IsEnabled=true; }
+            });
+            p.Children.Add(Estilo.Linha(conectar));
 
             p.Children.Add(Estilo.Txt("\n" + L.T("UMA PASTA"), 13, Estilo.Texto, true));
             p.Children.Add(Estilo.Txt(L.T("Dentro dela o GameModeSync cria a pasta \"GameModeSync\". Pode ser uma pasta do Google Drive para computador, OneDrive, Dropbox ou Syncthing (escolha a MESMA nos outros aparelhos), ou só de teste. Trocar não apaga nada.")
@@ -1574,6 +1643,7 @@ namespace GameModeSync.Ui
                 }),
                 Estilo.Botao(L.T("Cancelar"), () => w.Close())));
             w = Estilo.Janela(Dono, L.T("Onde guardar"), p, 600);
+            FotoDialogo(w,"WebDAV");
             w.ShowDialog();
         }
 
@@ -1740,6 +1810,7 @@ namespace GameModeSync.Ui
                         bloco.Children.Add(Estilo.Txt((v == n.Atual ? L.T("Atual") + " · " : "") + (v.ParaSempre ? "★ " : "") +
                             L.F("Versão {0} · {1} · {2} · {3} arquivo(s), {4}", v.Numero, L.Data(v.QuandoUtc.ToLocalTime()), v.NomeAparelho, v.Arquivos.Count, Pastas.Tamanho(v.Arquivos.Sum(x => x.Tamanho)))
                             + (v.EmBranco ? " · " + L.T("em branco") : ""), 13, Estilo.Texto, v == n.Atual));
+                        MostrarPokemon(bloco,n,v);
                         var sub = (string.IsNullOrEmpty(v.Motivo) ? "" : TextoMotivo(v.Motivo) + " · ") + (v.Automatico ? L.T("automático") : L.T("manual"));
                         bloco.Children.Add(Estilo.Txt(sub, 12, Estilo.Fraco));
                         if (!string.IsNullOrEmpty(v.Nota)) bloco.Children.Add(Estilo.Txt("📝 " + v.Nota, 13, Estilo.Azul));
@@ -2135,10 +2206,54 @@ namespace GameModeSync.Ui
                 }
                 linha.Children.Add(Estilo.Txt((v == n.Atual ? "★ " : "") + L.F("Versão {0} · {1} · {2} · {3} arquivo(s), {4}", v.Numero, L.Data(v.QuandoUtc.ToLocalTime()), v.NomeAparelho, v.Arquivos.Count, Pastas.Tamanho(v.Arquivos.Sum(x => x.Tamanho))) + (v.EmBranco ? " · " + L.T("em branco") : ""), 13));
                 p.Children.Add(linha);
+                MostrarPokemon(p,n,v);
             }
             p.Children.Add(Estilo.Linha(Estilo.Botao(L.T("Fechar"), () => w.Close())));
             w = Estilo.Janela(Dono, L.T("Versões"), p, 680);
+            FotoDialogo(w,"Versoes");
             w.ShowDialog();
+        }
+
+        async Task MenuPerfis(EstadoJogo j)
+        {
+            var motor = Motor;
+            var p = new StackPanel();
+            var nome = Estilo.Campo("");
+            p.Children.Add(Estilo.Txt(L.T("Nome do save"),14));
+            p.Children.Add(nome);
+            Window w = null;
+            async Task Executar(Func<Task<string>> acao,string pergunta=null)
+            {
+                w.Close();
+                if (pergunta!=null && !Estilo.Perguntar(Dono,j.Nome,pergunta)) return;
+                string erro;
+                try { erro = await acao(); }
+                catch(Exception ex) { erro=ex.Message; }
+                if (erro!=null) Estilo.Avisar(Dono,j.Nome,erro,true);
+                await Atualizar();
+            }
+            p.Children.Add(Estilo.Linha(
+                Estilo.Botao(L.T("Copiar o atual"),()=>_ = Executar(async ()=>(await motor.CriarPerfilAsync(j.Id,nome.Text)).erro)),
+                Estilo.Botao(L.T("Criar vazio"),()=>_ = Executar(async ()=>(await motor.CriarPerfilAsync(j.Id,nome.Text,false)).erro))));
+            foreach (var perfil in j.Perfis)
+            {
+                var rotulo=GameModeSync.Motor.Rotulo(perfil);
+                p.Children.Add(Estilo.Txt((perfil.Id==j.Id ? "✓ " : "")+rotulo,15));
+                var acoes=new List<UIElement>();
+                if (perfil.Id!=j.Id)
+                    acoes.Add(Estilo.Botao(L.T("Trocar save"),()=>_ = Executar(async ()=>
+                    {
+                        var r=await motor.TrocarPerfilAsync(j.Id,perfil.Id);
+                        return r.Ok ? null : r.Mensagem;
+                    },L.F("Guardar o save atual e trocar para {0}?",rotulo))));
+                if (perfil.PerfilDe!=null)
+                {
+                    acoes.Add(Estilo.Botao(L.T("Renomear"),()=>_ = Executar(()=>motor.RenomearPerfilAsync(perfil.Id,nome.Text))));
+                    if (perfil.Id!=j.Id) acoes.Add(Estilo.Botao(L.T("Tirar"),()=>_ = Executar(()=>motor.TirarPerfilAsync(perfil.Id),L.F("Mover {0} para a lixeira da nuvem?",rotulo))));
+                }
+                p.Children.Add(Estilo.Linha(acoes.ToArray()));
+            }
+            w=Estilo.Janela(Dono,L.T("Saves deste jogo…"),p,560); FotoDialogo(w,"Perfis"); w.ShowDialog();
         }
 
         void Opcoes(EstadoJogo j)
@@ -2146,12 +2261,13 @@ namespace GameModeSync.Ui
             var p = new StackPanel();
             p.Children.Add(Estilo.Txt(L.F("Opções de {0}", j.Nome), 18, Estilo.Texto, true));
             p.Children.Add(Estilo.Txt("\n" + L.T("Nome (vale para todos os aparelhos):"), 13));
-            var nome = Estilo.Campo(j.Nome); p.Children.Add(nome);
+            var nome = Estilo.Campo(j.Nuvem?.Nome ?? j.Nome); p.Children.Add(nome);
             var auto = Estilo.Marcar(L.T("Automático (vale para todos os aparelhos)"), j.Nuvem?.Automatico ?? true);
             p.Children.Add(auto);
             TextBox procs = null;
             var reducao = Estilo.Marcar(L.T("Não avisar quando o save diminuir"), j.Local?.IgnorarReducao == true);
-            if (j.Local != null) p.Children.Add(reducao);
+            var states = Estilo.Marcar(L.T("Save states • sincronizar junto"),j.Local?.IgnorarStates!=true);
+            if (j.Local != null) { p.Children.Add(reducao); p.Children.Add(states); }
             TextBox copiasJogo = null;
             string modo = j.Local?.Modo;
             if (j.Local != null)
@@ -2189,7 +2305,7 @@ namespace GameModeSync.Ui
                         copias = c;
                     }
                     if (procs != null) Motor.TrocarProcessos(j.Id, procs.Text.Split(','));
-                    if (j.Local != null) Ambiente.Mudar(s => j.Local.IgnorarReducao = reducao.IsChecked == true);
+                    if (j.Local != null) Ambiente.Mudar(s => { j.Local.IgnorarReducao = reducao.IsChecked == true; j.Local.IgnorarStates = states.IsChecked != true; });
                     if (copiasJogo != null) Motor.TrocarCopias(j.Id, copias);
                     if (j.Local != null) Motor.TrocarModo(j.Id, modo);
                     w.Close(); await Atualizar();
@@ -2216,6 +2332,7 @@ namespace GameModeSync.Ui
                 }, false, Estilo.Perigo)));
             }
             w = Estilo.Janela(Dono, L.T("Opções"), p);
+            FotoDialogo(w,"Opcoes");
             w.ShowDialog();
         }
 
@@ -2257,6 +2374,14 @@ namespace GameModeSync.Ui
                         png2.Save(f2);
                     }
                 }
+                _fotoDialogo=Path.Combine(pasta,$"{idi}-{tema}-");
+                try
+                {
+                    EscolherNuvem();
+                    var jogo=Motor == null ? null : (await Motor.VerTodosAsync()).FirstOrDefault(x=>x.Nuvem?.Nome=="A · Platinum");
+                    if (jogo!=null) { await MenuPerfis(jogo); Opcoes(jogo); Versoes(jogo); }
+                }
+                finally { _fotoDialogo=null; }
                 if (Environment.GetEnvironmentVariable("GMS_FOTO_ABAS") == "1") continue;
                 // a janela "Procurar jogos neste PC" (sem esperar clique; use GMS_RAIZES_TESTE e GMS_LUDUSAVI_TESTE)
                 var jp = AbrirProcura(false);

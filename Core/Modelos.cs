@@ -34,6 +34,8 @@ namespace GameModeSync
     /// <summary>Uma versão de um jogo guardada na nuvem.</summary>
     public sealed class Versao
     {
+        public string EmuladorState { get; set; }
+        public string SistemaState { get; set; }
         public int Numero { get; set; }
         public string Aparelho { get; set; }
         public string NomeAparelho { get; set; }
@@ -55,6 +57,8 @@ namespace GameModeSync
 
     public sealed class JogoNuvem
     {
+        public string PerfilDe { get; set; }
+        public string Perfil { get; set; }
         public int Formato { get; set; } = 1;
         public string Id { get; set; }
         public string Nome { get; set; }
@@ -204,6 +208,9 @@ namespace GameModeSync
 
     public sealed class JogoLocal
     {
+        public string PerfilAtivo { get; set; }
+        public string Principal { get; set; }
+        public bool IgnorarStates { get; set; }
         public string NomeConhecido { get; set; }
         public bool IgnorarReducao { get; set; }
         public int? SteamId { get; set; }

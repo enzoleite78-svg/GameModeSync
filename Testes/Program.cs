@@ -16,6 +16,12 @@ using GameModeSync;
 
 static class Program
 {
+    static int PortaLocal()
+    {
+        using var socket = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);
+        socket.Start();
+        return ((System.Net.IPEndPoint)socket.LocalEndpoint).Port;
+    }
     static int _ok, _falhas;
     static string _raiz;
 
@@ -54,6 +60,10 @@ static class Program
         try
         {
             await Basico();
+            await DavSimulado.Testar(Conferir);
+            await StatesTeste();
+            await PerfisTeste();
+            await PokemonTeste();
             AtividadeTeste();
             await RedeTeste();
             await SaudeTeste();
@@ -161,6 +171,155 @@ static class Program
         public Task<List<string>> ListarAsync(string c,CancellationToken ct=default) => p.ListarAsync(c,ct);
         public Task ApagarAsync(string c,CancellationToken ct=default) => p.ApagarAsync(c,ct);
         public Task ApagarPastaAsync(string c,CancellationToken ct=default) => p.ApagarPastaAsync(c,ct);
+    }
+
+    static byte[] UnovaTeste(bool dois)
+    {
+        var b=new byte[524288];
+        void W(int i,int x) { b[i]=(byte)x; b[i+1]=(byte)(x>>8); }
+        int Crc(int p,int n)
+        {
+            int crc=65535;
+            for(int i=p;i<p+n;i++)
+            {
+                crc^=b[i]<<8;
+                for(int j=0;j<8;j++) crc=((crc<<1)^((crc&32768)==0?0:4129))&65535;
+            }
+            return crc;
+        }
+        int[] tamanhos=dois ? [992,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,2540,1332,176,168,4920,1988,3412,148,1624,2708,428,1004,92,480,168,1120,5120,676,224,844,1248,248,764,148,860,468,480,240,436,1244,52,60,428,2960,172,2128,644,16,168,364,128,252,5800,1176,96,252,996,240] : [992,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,4080,2496,1332,104,156,4920,1988,3412,44,1624,2708,428,1004,92,480,168,1120,5120,676,732,844,1004,248,764,148,860,460,360,236,432,28,1236,52,60,428,2960,156,2128,40,644,16,92,364,64,252];
+        foreach(int pos in new[]{0,dois?0x26000:0x24000})
+        {
+            System.Text.Encoding.Unicode.GetBytes("LUCAS").CopyTo(b,pos+0x19404);
+            b[pos+0x1941f]=(byte)(dois?23:21);
+            W(pos+0x19424,pos==0?20:42);
+            b[pos+(dois?0x21104:0x21204)]=31;
+            int t=pos+(dois?0x25f00:0x23f00), tam=dois?148:140, p=pos;
+            for(int i=0;i<tamanhos.Length;i++)
+            {
+                int n=tamanhos[i], soma=Crc(p,n);
+                W(p+n+2,soma);
+                W(t+i*2,soma);
+                p+=(n+259)&~255;
+            }
+            W(t+tam,pos==0?1:2);
+            W(t+tam+14,Crc(t,tam));
+        }
+        return b;
+    }
+
+    static byte[] Platinum()
+    {
+        var b=new byte[524288];
+        void W(int i,int x) { b[i]=(byte)x; b[i+1]=(byte)(x>>8); }
+        void D(int i,int x) { W(i,x); W(i+2,x>>16); }
+        foreach(int pos in new[]{0,0x40000})
+        {
+            for(int i=0;i<5;i++) W(pos+0x68+2*i,0x12b+"LUCAS"[i]-'A');
+            W(pos+0x72,65535);
+            W(pos+0x8a,pos==0?20:42);
+            b[pos+0x8c]=10; b[pos+0x82]=31;
+            b[pos+0x9c]=1;
+            int p=pos+0xa0;
+            W(p+6,392);
+            uint seed=392;
+            for(int i=0;i<67;i++)
+            {
+                if(i==64) seed=0;
+                seed=unchecked(1103515245*seed+24691);
+                W(p+8+i*2,(int)(seed>>16)^(i==0?392:i==66?52:0));
+            }
+            int f=pos+0xcf2c;
+            D(f-20,pos==0?1:2); D(f-12,0xcf2c); D(f-8,0x20060623);
+            int crc=65535;
+            for(int i=pos;i<f-20;i++)
+            {
+                crc^=b[i]<<8;
+                for(int j=0;j<8;j++) crc=((crc<<1)^((crc&32768)==0?0:4129))&65535;
+            }
+            W(f-2,crc);
+        }
+        return b;
+    }
+
+    static async Task StatesTeste()
+    {
+        Conferir(new[]{"x.state","a.sav.state","b.ss0","c.st8","j.mln","s.state.auto","v.STATE9"}.All(Pastas.EhState) && !Pastas.EhState("a.sav"),"Reconhece save states");
+        var (pc,deck,_)=Montar();
+        Escrever(pc.Saves,"normal.sav","save");
+        Escrever(pc.Saves,"x.state","instantâneo");
+        var (id,_)=await pc.M.CriarJogoAsync("States",pc.Saves,["emu_pc"]);
+        var l=pc.M.Ambiente.Jogo(id);
+        l.IgnorarStates=true;
+        await pc.M.SincronizarAsync(id);
+        Escrever(pc.Saves,"x.state","local");
+        Conferir((await pc.M.JogoAsync(id)).Atual.Arquivos.Count==1 && await Sit(pc,id)==Situacao.EmDia,"State ignorado não envia nem acusa mudança");
+        l.IgnorarStates=false;
+        await pc.M.SincronizarAsync(id);
+        await deck.M.LigarAsync(id,deck.Saves,["emu_deck"]);
+        var v=(await pc.M.JogoAsync(id)).Atual;
+        v.SistemaState="outro";
+        Conferir(Motor.AvisoState(l,v)!=null && (await deck.M.SincronizarAsync(id)).Mensagem.Contains("state"),"State de outro sistema ou emulador avisa");
+        l.IgnorarStates=true;
+        Escrever(deck.Saves,"x.state","deck");
+        Escrever(deck.Saves,"normal.sav","novo");
+        await deck.M.SincronizarAsync(id);
+        await pc.M.SincronizarAsync(id);
+        Conferir(Ler(pc.Saves,"x.state")=="local" && Ler(pc.Saves,"normal.sav")=="novo","Baixa normal preservando state local");
+        Escrever(pc.Saves,"x.state","só aqui");
+        var volta=await pc.M.VoltarCopiaAsync(id,pc.M.CopiasLocais(id).First().Pasta);
+        Conferir(volta.Ok && Ler(pc.Saves,"normal.sav")=="save" && Ler(pc.Saves,"x.state")=="só aqui","Voltar cópia preserva state ignorado");
+    }
+
+    static async Task PerfisTeste()
+    {
+        var (pc,deck,_)=Montar();
+        var m=pc.M;
+        Escrever(pc.Saves,"save","principal");
+        var (id,_)=await m.CriarJogoAsync("Perfil",pc.Saves);
+        await m.SincronizarAsync(id);
+        await deck.M.LigarAsync(id,deck.Saves);
+        await deck.M.SincronizarAsync(id);
+        var (outro,erro)=await m.CriarPerfilAsync(id,"Nuzlocke");
+        Conferir(erro==null && (await m.JogoAsync(outro)).PerfilDe==id,"Perfil cópia independente");
+        m.TrocarProcessos(id,[System.Diagnostics.Process.GetCurrentProcess().ProcessName]);
+        Conferir(!(await m.TrocarPerfilAsync(id,outro)).Ok,"Perfil recusa emulador aberto");
+        m.TrocarProcessos(id,[]);
+        Escrever(pc.Saves,"save","mudou");
+        var troca=await m.TrocarPerfilAsync(id,outro);
+        Conferir(troca.Ok && Ler(pc.Saves,"save")=="principal" && m.CopiasLocais(id).Any(c=>Ler(c.Pasta,"save")=="mudou"),"Troca guarda atual e faz backup "+troca.Mensagem);
+        Escrever(pc.Saves,"save","outro");
+        await m.CicloAutomaticoAsync();
+        await deck.M.CicloAutomaticoAsync();
+        Conferir(Ler(deck.Saves,"save")=="mudou" && (await m.VerTodosAsync()).Single().Id==outro && Ler(pc.Saves,"save")=="outro","Dois aparelhos com perfis distintos");
+        var (vazio,_)=await m.CriarPerfilAsync(outro,"Vazio",false);
+        Conferir((await m.TrocarPerfilAsync(outro,vazio)).Ok && !File.Exists(Path.Combine(pc.Saves,"save")) &&
+            (await m.TrocarPerfilAsync(vazio,id)).Ok && Ler(pc.Saves,"save")=="mudou","Perfil vazio sem misturar arquivos");
+        Conferir(await m.RenomearPerfilAsync(outro,"Teste")==null && await m.TirarPerfilAsync(outro)==null && await m.JogoAsync(outro)==null,"Perfil renomeado e enviado à lixeira");
+    }
+
+    static async Task PokemonTeste()
+    {
+        foreach(bool dois in new[]{false,true})
+        {
+            var dados=UnovaTeste(dois);
+            Conferir(SavePokemon.Ler(dados) is { Treinador:"LUCAS", Horas:42, Insignias:5 },"Unova escolhe contador mais novo "+dois);
+            dados[dois?0x26000:0x24000]^=1;
+            Conferir(SavePokemon.Ler(dados)?.Horas==20,"Unova usa cópia anterior "+dois);
+            dados[0]^=1;
+            Conferir(SavePokemon.Ler(dados)==null,"Unova rejeita duas cópias inválidas "+dois);
+        }
+        var b=Platinum();
+        var r=SavePokemon.Ler(b);
+        Conferir(r?.Treinador=="LUCAS" && r.Horas==42 && r.Minutos==10 && r.Insignias==5 && r.Time.Single()=="Infernape 52","Platinum lê treinador, insígnias e equipe da cópia nova");
+        b[0x40001]^=1;
+        Conferir(SavePokemon.Ler(b)?.Horas==20,"Platinum recupera resumo da cópia anterior");
+        b[1]^=1;
+        var (pc,_,_)=Montar();
+        File.WriteAllBytes(Path.Combine(pc.Saves,"jogo.sav"),b);
+        var (id,_)=await pc.M.CriarJogoAsync("Platinum",pc.Saves);
+        Conferir(await Sit(pc,id)==Situacao.Estranho && !(await pc.M.SincronizarAsync(id)).Ok,"Dois blocos ruins impedem envio");
+        Conferir(SavePokemon.Ler(Enumerable.Repeat((byte)120,524288).ToArray())==null && SavePokemon.Ler(new byte[524288])==null && SavePokemon.Ler([1,2])==null,"Outros formatos ignorados");
     }
 
     static void AtividadeTeste()
@@ -553,6 +712,15 @@ static class Program
             return id;
         }
         await Jogo("Dolphin (Wii)", "em dia");
+        const string titulo="A · Platinum";
+        var plat=await Jogo(titulo,"início");
+        var local=Platinum();
+        local[0x40001]^=1;
+        File.WriteAllBytes(Path.Combine(pc.Saves,titulo,"save.sav"),local);
+        File.WriteAllBytes(Path.Combine(deck.Saves,titulo,"save.sav"),Platinum());
+        Escrever(Path.Combine(deck.Saves,titulo),"save.state","teste");
+        await deck.M.SincronizarAsync(plat);
+        await pc.M.CriarPerfilAsync(plat,"Nuzlocke",false);
         await Jogo("Aventura", new string('x',524288));
         Escrever(Path.Combine(pc.Saves,"Aventura"),"save.sav",new string('x',32768));
         var c = await Jogo("PCSX2 (PS2)", "base");
@@ -608,7 +776,7 @@ static class Program
             var (id, _) = await pc.M.CriarJogoAsync("RetroArch", pc.Saves); await pc.M.SincronizarAsync(id);
             await deck.M.LigarAsync(id, deck.Saves);
             nuc = new Nucleo(deck.M.Ambiente, () => null, new CofreLinux(deck.M.Ambiente.Pasta)) { Versao = "0.9 beta" };
-            var porta = 56000 + new Random().Next(2000);
+            var porta = PortaLocal();
             Environment.SetEnvironmentVariable("GMS_API_PORTA", porta.ToString());
             deck.M.Ambiente.Mudar(s => { s.Provedor = "pasta"; s.ProvedorPasta = nuvemTeste; });
             nuc.MontarMotor();
@@ -843,7 +1011,7 @@ static class Program
         amb.Mudar(s => s.RetroArchLigado = true);
         var ponte = new PonteRetroArch(amb, () => pc.M) { Espera = TimeSpan.FromSeconds(1) };
         var srv = new Servidor(amb, _ => Task.FromResult<Servidor.Resposta>(null), Array.Empty<string>()) { Propria = ponte };
-        int porta = 54000 + new Random().Next(3000);
+        int porta = PortaLocal();
         Conferir(srv.Ligar(porta, soEstePC: true) == null, "Servidor liga");
         using var http = new System.Net.Http.HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{porta}"), Timeout = TimeSpan.FromSeconds(60) };
         string senha = ponte.Senha;
@@ -955,7 +1123,7 @@ static class Program
         var (pc, _, _) = Montar();
         var ponte = new PonteSwitch(pc.M.Ambiente, () => pc.M);
         var srv = new Servidor(pc.M.Ambiente, p => p.Caminho.StartsWith("/switch/") ? ponte.Responder(p) : Task.FromResult<Servidor.Resposta>(null), PonteSwitch.Uploads);
-        int porta = 57000 + new Random().Next(3000);
+        int porta = PortaLocal();
         Conferir(srv.Ligar(porta, soEstePC: true) == null, "Servidor liga");
         using var http = new System.Net.Http.HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{porta}"), Timeout = TimeSpan.FromSeconds(60) };
         string token = null;
@@ -1040,7 +1208,7 @@ static class Program
 
         var ponte = new Ponte3ds(pc.M.Ambiente, () => pc.M);
         var srv = new Servidor(pc.M.Ambiente, p => p.Caminho.StartsWith("/3ds/") ? ponte.Responder(p) : Task.FromResult<Servidor.Resposta>(null), Ponte3ds.Uploads);
-        int porta = 52000 + new Random().Next(5000);
+        int porta = PortaLocal();
         Conferir(srv.Ligar(porta, soEstePC: true) == null, "Servidor liga numa porta");
         using var http = new System.Net.Http.HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{porta}"), Timeout = TimeSpan.FromSeconds(60) };
         async Task<(int st, string txt)> Pedir(string metodo, string rota, byte[] corpo = null, string token = null, bool origem = false)

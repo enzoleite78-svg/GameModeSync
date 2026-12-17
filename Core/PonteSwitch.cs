@@ -54,7 +54,7 @@ namespace GameModeSync
         {
             var id = _amb.Estado.PonteSwitchJogo;
             if (!string.IsNullOrEmpty(id) && await m.JogoAsync(id) != null) return id;
-            var existente = (await m.JogosDaNuvemAsync()).FirstOrDefault(j => j.Nome == "Saves do Switch");
+            var existente = (await m.JogosDaNuvemAsync()).FirstOrDefault(j => j.PerfilDe==null && j.Nome == "Saves do Switch");
             id = existente?.Id ?? await m.CriarJogoSoNaNuvemAsync("Saves do Switch");
             _amb.Mudar(s => s.PonteSwitchJogo = id);
             return id;

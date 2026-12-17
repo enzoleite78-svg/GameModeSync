@@ -10,7 +10,8 @@ import { callable, definePlugin, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { FaSync } from "react-icons/fa";
 
-type Jogo = { id: string; nome: string; situacao: string; cor: string; texto: string; detalhe?: string; ultimo?: string };
+const perfil = callable<[string,string], Resposta>("perfil");
+type Jogo = { perfis?: {id:string;nome:string}[]; id: string; nome: string; situacao: string; cor: string; texto: string; detalhe?: string; ultimo?: string };
 type Estado = { baixarAoAbrir?: boolean; ok: boolean; erro?: string; versao?: string; aparelho?: string; nuvem?: string; automatico?: boolean; rodando?: boolean; proximo?: number; jogos?: Jogo[] };
 type Resposta = { ok: boolean; mensagem?: string; erro?: string };
 
@@ -30,7 +31,7 @@ const baixar = callable<[string], Resposta>("baixar");
 // textos do plugin (os do estado de cada jogo já vêm traduzidos pelo app)
 const idioma = (navigator.language || "pt").slice(0, 2);
 const TXT: Record<string, Record<string, string>> = {
-  pt: {
+  pt: { trocar: "Trocar save",
     reconectou: "save(s) enviado(s) depois que a internet voltou",
     agora: "Jogando agora", este: "Sincronizar este jogo", antigas: "Versões anteriores", vazio: "Sem versões anteriores", confirmar: "O save de agora vira cópia de segurança. Continuar?",
     abrir: "Baixar ao abrir o jogo", recebido: "Save novo baixado",
@@ -44,7 +45,7 @@ const TXT: Record<string, Record<string, string>> = {
     confNuvem: "O save da NUVEM vem para este Deck. O do Deck fica guardado numa cópia antes.",
     continuar: "Continuar", cancelar: "Cancelar", feito: "Pronto", problema: "Não deu certo",
   },
-  en: {
+  en: { trocar: "Switch save",
     reconectou: "save(s) uploaded after reconnecting",
     agora: "Now playing", este: "Sync this game", antigas: "Previous versions", vazio: "No previous versions", confirmar: "Your current save will be backed up. Continue?",
     abrir: "Download on launch", recebido: "New save downloaded",
@@ -58,7 +59,7 @@ const TXT: Record<string, Record<string, string>> = {
     confNuvem: "The CLOUD save comes to this Deck. The Deck's save is copied first.",
     continuar: "Continue", cancelar: "Cancel", feito: "Done", problema: "It didn't work",
   },
-  es: {
+  es: { trocar: "Cambiar partida",
     reconectou: "partida(s) enviada(s) al volver internet",
     agora: "Jugando ahora", este: "Sincronizar este juego", antigas: "Versiones anteriores", vazio: "Sin versiones anteriores", confirmar: "Se guardará una copia de la partida actual. ¿Continuar?",
     abrir: "Descargar al abrir el juego", recebido: "Partida nueva descargada",
@@ -149,6 +150,12 @@ function Conteudo() {
                 })}>
                 {v.paraSempre ? "★ " : ""}v{v.numero} · {new Date(v.data).toLocaleString()} · {v.aparelho}
               </ButtonItem>) : <Field description={t("vazio")} />)}
+            {j.perfis?.map(p => <ButtonItem key={p.id} layout="below" disabled={ocupado} onClick={() =>
+              perguntar(p.nome,t("confirmar"),() => fazer(async () => {
+                const r=await perfil(j.id,p.id);
+                if (r.ok && aberto) aberto.ids=aberto.ids.map(id=>id===j.id?p.id:id);
+                return r;
+              }))}>{t("trocar")} · {p.nome}</ButtonItem>)}
             {j.situacao === "Conflito" || j.situacao === "Estranho" ? (
               <>
                 <ButtonItem layout="below" disabled={ocupado} onClick={() => perguntar(j.nome, t("confDeck"), () => fazer(() => enviar(j.id)))}>{t("ficarDeck")}</ButtonItem>

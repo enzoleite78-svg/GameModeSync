@@ -50,8 +50,9 @@ namespace GameModeSync
         public string JogoId()
         {
             var e = _amb.Estado;
-            if (!string.IsNullOrEmpty(e.Ponte3dsJogo)) return e.Ponte3dsJogo;
-            return e.Jogos.FirstOrDefault(j => j.Pasta != null && j.Pasta.TrimEnd('\\', '/').EndsWith(@"title\00040000", StringComparison.OrdinalIgnoreCase))?.Id;
+            if (!string.IsNullOrEmpty(e.Ponte3dsJogo)) return _amb.Jogo(e.Ponte3dsJogo)?.Principal ?? e.Ponte3dsJogo;
+            var local=e.Jogos.FirstOrDefault(j => j.Pasta != null && j.Pasta.TrimEnd('\\', '/').EndsWith(@"title\00040000", StringComparison.OrdinalIgnoreCase));
+            return local?.Principal ?? local?.Id;
         }
 
         public static string SemJogo => L.T("O GameModeSync ainda não tem o jogo do 3DS: adicione o Azahar ou o Citra (Jogos → Procurar jogos neste PC).");

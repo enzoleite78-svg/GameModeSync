@@ -68,6 +68,9 @@ class Plugin:
     async def pendentes(self, tipo="enviar"):
         return await _chamar("POST", "/api/pendentes?tipo=" + ("baixar" if tipo == "baixar" else "enviar"))
 
+    async def perfil(self, jogo, perfil):
+        return await _chamar("POST", "/api/perfil?id=" + _id(jogo) + "&perfil=" + _id(perfil))
+
     async def versoes(self, jogo):
         return await _chamar("GET", "/api/versoes?id=" + _id(jogo))
 
