@@ -40,13 +40,24 @@ Você joga no PC, continua no Steam Deck, passa pelo 3DS... e o save vai junto. 
 - ⚡ **Manda só o que mudou.** Saves grandes não sobem inteiros de novo.
 - 🎮 **Feito para jogar.** Plugin no menu "…" do Steam Deck, notificações no Windows, tema claro e escuro, três idiomas.
 
+## 0.14 beta em teste local
+
+Na aba do aparelho, use **Jogar também no emulador**. Escolha ou cole a pasta e confirme em **Ligar**. Repita no PC e no Deck. Feche o emulador e desative outras sincronizações dessa pasta primeiro.
+
+- **3DS** — escolha a pasta `title/00040000` do Azahar ou Citra.
+- **Switch** — envie uma partida pelo console e escolha a pasta do Eden. Confira o usuário e o perfil antes de confirmar. Saves do aparelho ficam na nuvem.
+- **RetroArch** — escolha uma pasta para saves e outra para states. Use a mesma organização por core em todos os aparelhos.
+- **Cartão R4** — escolha a pasta de destino. Se quiser, separe Pokémon. Nomes repetidos ou sem correspondência precisam de ligação manual.
+
+Em **Jogos**, confira primeiro os alertas. A comparação mostra as duas versões lado a lado. Use **Mais ações** para consultar caminhos, versões e opções.
+
 ## Novidades da 0.13 beta
 
 - **Uma aba para cada aparelho.** 3DS, Switch, Cartão R4 e RetroArch (rede) saíram das Configurações e ganharam abas próprias. O "Espaço usado" começa fechado.
 - **Steam Deck igual ao Windows.** As mesmas abas (inclusive Aparelhos), e o serviço do Deck agora liga o servidor da rede de casa para o 3DS, o Switch e o RetroArch.
 - **App do 3DS em .cia** corrigido para abrir pelo menu HOME.
 
-## Novidades da 0.12 beta em teste
+## Novidades da 0.12 beta
 
 - **Pokémon de DS**. Em conflitos e versões, compare treinador, tempo, insígnias e equipe nas gerações 4 e 5. Se as duas cópias internas reconhecidas falharem na conferência, o envio automático para. O app lê o arquivo sem tentar repará-lo.
 - **Mais de uma partida**. Em **Saves deste jogo…**, crie uma partida vazia ou copie a atual. Feche o emulador antes de trocar. Cada aparelho escolhe sua partida e cada partida tem seu próprio histórico. 3DS, Switch e R4 usam o Principal.
@@ -84,7 +95,7 @@ Você joga no PC, continua no Steam Deck, passa pelo 3DS... e o save vai junto. 
 | 🔺 **Nintendo 3DS** | App **GameModeSync do 3DS** pela rede de casa (saves exportados pelo **Checkpoint**) | O save vai **direto para a nuvem**; o Azahar/Citra do PC e do Deck baixam de lá. Para jogar no 3DS, você traz o mais novo pelo app |
 | 🔴 **Nintendo Switch** | App **GameModeSync do Switch** pela rede de casa | O save vai **direto para a nuvem** ("Saves do Switch"). Para jogar, traz o mais novo e restaura pelo **JKSV** |
 | 🕹️ **RetroArch** (Switch, celular, Deck...) | A própria **"Sincronização na nuvem"** do RetroArch (WebDAV) apontando para o GameModeSync | Saves e states vão para a nuvem a cada sincronização do RetroArch |
-| 💾 **Cartão R4** (DS) | microSD no **leitor de cartão do PC** | Os saves vão sozinhos para a nuvem ao colocar o cartão. **Pokémon** vão para o **Pokémon Fulldex**, o resto para o **melonDS** |
+| 💾 **Cartão R4** (DS) | microSD no **leitor de cartão do PC** | Os saves vão sozinhos para a nuvem ao colocar o cartão. Na 0.14, escolha o destino e, se quiser, uma pasta separada para Pokémon. |
 | 📱 Android, RG35XXSP... | *em breve* | — |
 
 ## 🔁 Como funciona
@@ -180,7 +191,7 @@ No PC ou no Deck, abra a aba **RetroArch (rede)** e marque **Ligar o RetroArch p
 <details>
 <summary><b>💾 Cartão R4</b></summary>
 
-Coloque o microSD do R4 no leitor do PC: os saves vão sozinhos para a nuvem. Na aba **Cartão R4**, ponha o **Pokémon Fulldex** e o **melonDS** no GameModeSync para os saves irem também para eles. Para jogar no 3DS com o save do PC: **Saves do cartão R4… → Trazer para o cartão**.
+Coloque o microSD do R4 no leitor do PC: os saves vão sozinhos para a nuvem. Na aba **Cartão R4**, escolha a pasta de saves do emulador na 0.14. Na 0.13, use os destinos Pokémon Fulldex e melonDS. Para jogar no 3DS com o save do PC: **Saves do cartão R4… → Trazer para o cartão**.
 </details>
 
 ## 🎯 Emuladores que ele conhece

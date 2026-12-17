@@ -9,6 +9,45 @@ namespace GameModeSync
     {
         static Traducoes()
         {
+            A("Ativar na rede de casa", "Enable on the home network", "Activar en la red doméstica");
+            A("Uma conexão para 3DS, Switch, RetroArch e Fulldex.", "One connection for 3DS, Switch, RetroArch and Fulldex.", "Una conexión para 3DS, Switch, RetroArch y Fulldex.");
+            A("O cartão só recebe dados quando você escolhe trazer um save de volta.", "The card is only written to when you choose to bring a save back.", "Solo se escribe en la tarjeta cuando decides traer una partida de vuelta.");
+            A("No RetroArch, escolha WebDAV em Sincronização na nuvem.", "In RetroArch, select WebDAV under Cloud Sync.", "En RetroArch, elige WebDAV en Sincronización en la nube.");
+            A("Precisa de atenção", "Needs attention", "Requiere atención");
+            A("Neste aparelho", "On this device", "En este dispositivo");
+            A("Só na nuvem", "Cloud only", "Solo en la nube");
+            A("Mais ações", "More actions", "Más acciones");
+            A("Recolher", "Collapse", "Contraer");
+            A("Como conectar", "How to connect", "Cómo conectar");
+            A("Idioma e tema", "Language and theme", "Idioma y tema");
+            A("Sincronização pendente", "Sync pending", "Sincronización pendiente");
+            A("Escolha uma pasta fora do cartão.", "Choose a folder outside the card.", "Elige una carpeta fuera de la tarjeta.");
+            A("Esta pasta já está ligada a outro jogo.", "This folder is already linked to another game.", "Esta carpeta ya está vinculada a otro juego.");
+            A("Escolha a pasta de destino.", "Choose the destination folder.", "Elige la carpeta de destino.");
+            A("Ligar à mão", "Link manually", "Vincular manualmente");
+            A("{0} save(s) ligados pelo nome.", "{0} save(s) linked by name.", "{0} partida(s) vinculadas por nombre.");
+            A("{0} save(s) para ligar à mão na aba Cartão R4.", "{0} save(s) to link manually on the R4 card tab.", "{0} partida(s) para vincular manualmente en la pestaña Tarjeta R4.");
+            A("Pokémon numa pasta separada", "Pokémon in a separate folder", "Pokémon en una carpeta separada");
+            A("Ligar saves pelo nome", "Link saves by name", "Vincular partidas por nombre");
+            A("Escolha a pasta do Eden, nand ou a do perfil.", "Choose the Eden, nand or profile folder.", "Elige la carpeta de Eden, nand o del perfil.");
+            A("Nenhum perfil encontrado. Abra um jogo no Eden e confira a pasta.", "No profile found. Open a game in Eden and check the folder.", "No se encontró el perfil. Abre un juego en Eden y revisa la carpeta.");
+            A("Envie um save de usuário pelo Switch primeiro.", "Send a user save from the Switch first.", "Primero envía una partida de usuario desde Switch.");
+            A("Usuário do Switch", "Switch user", "Usuario de Switch");
+            A("Perfil do Eden", "Eden profile", "Perfil de Eden");
+            A("Escolha o perfil do Eden na aba Switch.", "Choose your Eden profile on the Switch tab.", "Elige tu perfil de Eden en la pestaña Switch.");
+            A("Usuário do Switch inválido.", "Invalid Switch user.", "Usuario de Switch no válido.");
+            A("{0} nos dois  ·  {1} só no Switch  ·  {2} só no Eden", "{0} on both  ·  {1} Switch only  ·  {2} Eden only", "{0} en ambos  ·  {1} solo en Switch  ·  {2} solo en Eden");
+            A("{0} jogo(s) com save do aparelho ficaram só na nuvem.", "{0} game(s) with device saves stayed in the cloud only.", "{0} juego(s) con guardado de dispositivo quedaron solo en la nube.");
+            A("No RetroArch, use a mesma opção de organizar por core para saves e states em todos os aparelhos. Confira em Configurações → Diretórios.", "In RetroArch, match the sort by core settings for saves and states on all devices. Check Settings → Directory.", "En RetroArch, usa la misma organización por núcleo para partidas y estados en todos los dispositivos. Consulta Ajustes → Directorios.");
+            A("Pasta de saves do RetroArch", "RetroArch save folder", "Carpeta de partidas de RetroArch");
+            A("Pasta de states do RetroArch", "RetroArch state folder", "Carpeta de estados de RetroArch");
+            A("Só um dos lados usa subpastas. Confira a organização por core. Ligar mesmo assim?", "Only one side uses subfolders. Check sorting by core. Link anyway?", "Solo un lado usa subcarpetas. Revisa la organización por núcleo. ¿Vincular de todos modos?");
+            A("Jogar também no emulador", "Play on an emulator too", "Jugar también en el emulador");
+            A("Escolha a pasta sdmc/Nintendo 3DS/<números>/<números>/title/00040000 do Azahar.", "Choose the sdmc/Nintendo 3DS/<numbers>/<numbers>/title/00040000 folder in Azahar.", "Elige la carpeta sdmc/Nintendo 3DS/<números>/<números>/title/00040000 de Azahar.");
+            A("Desligar a pasta neste aparelho? Os saves serão mantidos.", "Unlink this folder on this device? Saves will be kept.", "¿Desvincular esta carpeta en este dispositivo? Se conservarán las partidas.");
+            A("O jogo será criado na nuvem ao ligar.", "The game will be created in the cloud when linked.", "El juego se creará en la nube al vincularlo.");
+            A("A pasta não termina em title/00040000. Ligar mesmo assim?", "The folder does not end in title/00040000. Link anyway?", "La carpeta no termina en title/00040000. ¿Vincular de todos modos?");
+            A("Desative outras sincronizações nesta pasta. Se os saves forem diferentes, o app pergunta qual fica e faz uma cópia antes de trocar. Ligar?", "Turn off other sync tools for this folder. If saves differ, the app asks which to keep and backs up before replacing. Link?", "Desactiva otras sincronizaciones en esta carpeta. Si las partidas difieren, la aplicación pregunta cuál conservar y hace una copia antes de reemplazar. ¿Vincular?");
             A("Não avisar quando o save diminuir", "Do not warn when this save shrinks", "No avisar cuando la partida disminuya");
             A("O save daqui ficou muito menor que o da nuvem ({0} → {1}). Confira antes de enviar.", "The local save is much smaller than the cloud save ({0} → {1}). Check before uploading.", "La partida local es mucho menor que la de la nube ({0} → {1}). Revisa antes de enviar.");
             A("Última conferência: {0} • {1}", "Last check: {0} • {1}", "Última comprobación: {0} • {1}");

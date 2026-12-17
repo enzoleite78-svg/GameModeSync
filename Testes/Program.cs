@@ -712,6 +712,15 @@ static class Program
             return id;
         }
         await Jogo("Dolphin (Wii)", "em dia");
+        var switchId=await new PonteSwitch(pc.M.Ambiente,()=>pc.M).JogoId(pc.M);
+        var eden=Path.Combine(pc.Saves,"Eden","nand","user","save","0000000000000000",new string('A',32));
+        Directory.CreateDirectory(eden);
+        var console=Path.Combine(b,"console");
+        Escrever(console,"0100000000000001/Alex/main","teste");
+        Escrever(console,"0100000000000002-aparelho/Alex/main","console");
+        await pc.M.MudarNaNuvemAsync(switchId,console,["0100000000000001/Alex/main","0100000000000002-aparelho/Alex/main"],[],"Switch","teste");
+        await pc.M.LigarAsync(switchId,eden,["eden","eden-cmd"],"switch-usuario:Alex");
+        await pc.M.SincronizarAsync(switchId);
         const string titulo="A · Platinum";
         var plat=await Jogo(titulo,"início");
         var local=Platinum();
@@ -800,6 +809,8 @@ static class Program
             Conferir(!(await Api("GET", "/api/estado", "errado")).GetProperty("ok").GetBoolean(), "API: senha errada é recusada");
             var r1 = await Api("POST", "/api/pendentes?tipo=baixar");
             Conferir(r1.GetProperty("ok").GetBoolean() && File.Exists(Path.Combine(deck.Saves, "mario.srm")) && File.ReadAllText(Path.Combine(deck.Saves, "mario.srm")) == "do pc", "\"Baixar agora\" do plugin: o save do PC chegou no Deck");
+            var janelaDeck=new Nucleo(new Ambiente(deck.M.Ambiente.Pasta,"Janela"),()=>null,new CofreLinux(deck.M.Ambiente.Pasta));
+            Conferir((await janelaDeck.SincronizarVinculoAsync(id)).Ok,"Janela pede ao serviço a sincronização do vínculo");
             Escrever(deck.Saves, "mario.srm", "do deck");
             var r2 = await Api("POST", "/api/pendentes?tipo=enviar");
             var naNuvem = await pc.M.JogoAsync(id);
@@ -904,6 +915,34 @@ static class Program
             Conferir(plat != null && Encoding.UTF8.GetString(plat, 0, 7) == "platina" && mario != null && Encoding.UTF8.GetString(mario, 0, 5) == "mario", "Os que não existiam no PC foram sozinhos para a nuvem (Fulldex e melonDS)");
             Conferir(atencao.Count == 2 && atencao.All(a => a.Estado == "conflito") && Encoding.UTF8.GetString((await m.LerArquivoDaNuvemAsync(fdId, "heartgold.sav")), 0, 13) == "hg do fulldex", "HeartGold diferente nos dois lugares: conflito, nada trocado sozinho");
             Conferir(resumo.Contains("1"), "O aviso conta o que ficou sem destino");
+
+            var (novo,deckR4,_)=Montar();
+            var destino=Path.Combine(novo.Saves,"DS");
+            Directory.CreateDirectory(destino);
+            var leitor=new PonteR4(novo.M.Ambiente);
+            var jogoDs=await leitor.VincularDestino(novo.M,destino,false,["melonDS"]);
+            await leitor.CartaoEntrou(novo.M,c);
+            await novo.M.SincronizarAsync(jogoDs);
+            var rel="Pokemon Platinum.sav";
+            Conferir(File.ReadAllBytes(Path.Combine(destino,rel)).SequenceEqual(S("platina")),"R4 512 KB chega no destino escolhido");
+            File.WriteAllBytes(Path.Combine(destino,rel),S("platina",8));
+            await novo.M.SincronizarAsync(jogoDs);
+            Conferir((await leitor.Comparar(novo.M,saves.Single(x=>x.Rel==rel),leitor.Ligacao(rel))).Estado=="igual","R4 e DS com 512 e 8 KB têm o mesmo miolo");
+            var pendentes=await leitor.LigarSozinho(novo.M,saves);
+            Conferir(pendentes.semDestino.Count(x=>x.save.Nome=="Pokemon HeartGold")==2,"R4 nomes repetidos para ligar à mão");
+            // 0.14 (revisão): a pasta de destino já tem saves e chega um jogo novo no cartão: vai sozinho, com o nome dele
+            File.WriteAllBytes(Path.Combine(c.Raiz,"Zelda Phantom Hourglass.sav"),S("zelda"));
+            await leitor.CartaoEntrou(novo.M,c);
+            await novo.M.SincronizarAsync(jogoDs);
+            Conferir(leitor.Ligacao("Zelda Phantom Hourglass.sav")?.Caminho=="Zelda Phantom Hourglass.sav" &&
+                File.Exists(Path.Combine(destino,"Zelda Phantom Hourglass.sav")),"R4: jogo novo vai para a pasta de destino que já tem outros saves");
+            File.Delete(Path.Combine(c.Raiz,"Zelda Phantom Hourglass.sav"));
+            saves = PonteR4.Listar(c.Raiz).Saves;
+            leitor.Ligar("Pokemon HeartGold.sav",jogoDs,"manual.sav");
+            leitor.DefinirDestino(false,destino);
+            Conferir(leitor.Ligacao("Pokemon HeartGold.sav")?.Caminho=="manual.sav","R4 mantém ligação manual");
+            var noDeck=new PonteR4(deckR4.M.Ambiente);
+            Conferir(await noDeck.JogoDestino(deckR4.M,false)==jogoDs,"Deck encontra o destino do R4 sem cartão");
             File.WriteAllText(Path.Combine(mel, "melonDS.toml"), "[Instance0]\nSaveFilePath = \"\"\n");
             Conferir(r4.PastaMelonDs() == (null, true), "melonDS sem pasta de saves escolhida: avisa (não usa a pasta das ROMs)");
         }
@@ -1006,7 +1045,7 @@ static class Program
     static async Task PonteRetroArchTeste()
     {
         Console.WriteLine("\n[20] RetroArch pela rede (0.8)");
-        var (pc, _, _) = Montar();
+        var (pc, deckRA, _) = Montar();
         var amb = pc.M.Ambiente;
         amb.Mudar(s => s.RetroArchLigado = true);
         var ponte = new PonteRetroArch(amb, () => pc.M) { Espera = TimeSpan.FromSeconds(1) };
@@ -1063,6 +1102,18 @@ static class Program
         var st = await Nuvem("RetroArch - States");
         Conferir(ponte.Pendentes == 0 && sv.Atual.Arquivos.Any(a => a.Caminho == Mario) && sv.Atual.NomeAparelho == "RetroArch" && st.Atual.Arquivos.Any(a => a.Caminho == "Mario.state1"), "Foi direto para a nuvem (uma versão por jogo, nome exato)");
 
+        foreach(var dispositivo in new[]{pc,deckRA})
+        foreach(var tipo in new[]{"saves","states"})
+        {
+            var dir=Path.Combine(dispositivo.Saves,tipo);
+            Directory.CreateDirectory(dir);
+            var jid=await new PonteRetroArch(dispositivo.M.Ambiente,()=>dispositivo.M).JogoId(dispositivo.M,tipo);
+            await dispositivo.M.LigarAsync(jid,dir,["retroarch"]);
+            await dispositivo.M.SincronizarAsync(jid);
+            Conferir(tipo=="saves"?Ler(dir,Mario)=="mario v1":Ler(dir,"Mario.state1")=="estado","WebDAV até o emulador "+tipo);
+        }
+        Escrever(deckRA.Saves,"core/mGBA/game.srm","x");
+        Conferir(PonteRetroArch.OrganizacaoDiferente(Path.Combine(deckRA.Saves,"core"),sv.Atual),"RetroArch detecta organização por core diferente");
         // outro aparelho (um PC) muda a nuvem: o RetroArch vê na próxima sincronização
         var outro = Path.Combine(Path.GetTempPath(), "gms-ra-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(outro);
         File.WriteAllText(Path.Combine(outro, "Zelda.srm"), "zelda do pc");
@@ -1167,6 +1218,25 @@ static class Program
             estadoSwitch[1] == estadoSwitch[2] && estadoSwitch[5] == estadoSwitch[6],"Switch estado por usuário e último envio");
         var jogo = (await pc.M.JogosDaNuvemAsync()).Single(x => x.Nome == "Saves do Switch");
         Conferir(jogo.Atual.Arquivos.Any(a => a.Caminho == $"{Z}/Enzo/main") && jogo.Atual.Arquivos.Any(a => a.Caminho == $"{Z}/Enzo/sub/x.dat") && jogo.Atual.NomeAparelho == "Nintendo Switch (Enzo)", "Na nuvem: jogo \"Saves do Switch\" criado sozinho, pasta código/usuário");
+        var anteriorHome=Environment.GetEnvironmentVariable("GMS_HOME_TESTE");
+        try
+        {
+            Environment.SetEnvironmentVariable("GMS_HOME_TESTE",pc.Saves);
+            var testeDeck=Path.Combine(pc.Saves,".var","app","org.libretro.RetroArch","config","retroarch","states");
+            Directory.CreateDirectory(testeDeck);
+            Conferir(DetectorLinux.SugerirPasta("states")==testeDeck && DetectorLinux.SugerirPasta("saves")=="","Deck sugere apenas a pasta existente");
+        }
+        finally { Environment.SetEnvironmentVariable("GMS_HOME_TESTE",anteriorHome); }
+        var raiz=Path.Combine(pc.Saves,"eden");
+        var perfil=Path.Combine(raiz,"nand","user","save","0000000000000000",new string('A',32));
+        Directory.CreateDirectory(perfil);
+        var mapa=new MapaPastas("switch-usuario:Enzo");
+        Conferir(mapa.ParaLocal(mapa.ParaNuvem(Z+"/sub/x"))==Z+"/sub/x" && mapa.ParaLocal(Z+"/Outra/main")==null &&
+            mapa.ParaNuvem("fora/a")==null && mapa.ParaLocal(Z+"-aparelho/Enzo/main")==null,"Eden mapeia apenas o usuário escolhido");
+        Conferir(MapaPastas.Perfis(raiz).Single()==perfil && MapaPastas.Usuarios(jogo.Atual).Single()=="Enzo","Eden perfil único");
+        var ligado=await pc.M.LigarAsync(jogo.Id,perfil,["eden","eden-cmd"],"switch-usuario:Enzo");
+        await pc.M.SincronizarAsync(jogo.Id);
+        Conferir(ligado==null && Ler(perfil,Z+"/main")=="zelda versão 1" && Ler(perfil,Z+"/sub/x.dat")=="extra","Switch chega no Eden");
         var r2 = await Enviar(Z, "Enzo", new() { ["main"] = Encoding.UTF8.GetBytes("zelda versão 2"), ["sub/x.dat"] = Encoding.UTF8.GetBytes("extra"), ["vazio.bin"] = Array.Empty<byte>() });
         var lista = await Pedir("GET", "/switch/jogos");
         Conferir(r2.StartsWith("OK") && lista.txt.Contains($"\nJ\t{Z}\t") && lista.txt.TrimEnd().EndsWith("\tEnzo"), "Lista o jogo com o usuário (o Switch reconhece o dele)");
@@ -1192,6 +1262,43 @@ static class Program
         await Enviar(Z,"Teste",new() { ["main"] = Encoding.UTF8.GetBytes(new string('x',524288)) });
         var curto = await Enviar(Z,"Teste",new() { ["main"] = Encoding.UTF8.GetBytes("curto") });
         Conferir(statusEnvio == 409 && curto.StartsWith("ERRO"),"Switch rejeita save encolhido do mesmo usuário");
+        await Enviar(Z+"-aparelho","Enzo",new(){["device"]=Encoding.UTF8.GetBytes("console")});
+        await pc.M.SincronizarAsync(jogo.Id);
+        Escrever(perfil,Z+"/main","Eden atualizado");
+        Escrever(perfil,"extra.txt","local");
+        var envio=await pc.M.SincronizarAsync(jogo.Id);
+        var final=(await pc.M.JogoAsync(jogo.Id)).Atual;
+        bool Tem(string nome,string dados)=>final.Arquivos.Any(a=>a.Caminho==nome && a.Sha256.Equals(Hex(Encoding.UTF8.GetBytes(dados)),StringComparison.OrdinalIgnoreCase));
+        Conferir(envio.Ok && Tem(Z+"/Enzo/main","Eden atualizado") && Tem(Z+"/Teste/main",new string('x',524288)) &&
+            Tem(Z+"-aparelho/Enzo/device","console") && !final.Arquivos.Any(a=>a.Caminho=="extra.txt") &&
+            !Directory.Exists(Path.Combine(perfil,Z,"Teste")),"Eden preserva outro usuário e save do aparelho");
+        Escrever(perfil,Z+"/main","nova partida");
+        await Enviar(Z,"Enzo",new(){["main"]=Encoding.UTF8.GetBytes("Eden atualizado"),["sub/x.dat"]=Encoding.UTF8.GetBytes("novo extra"),["vazio.bin"]=[]});
+        Conferir(await Sit(pc,jogo.Id)==Situacao.Juntar && (await pc.M.SincronizarAsync(jogo.Id)).Ok &&
+            Ler(perfil,Z+"/sub/x.dat")=="novo extra" && Ler(perfil,Z+"/main")=="nova partida","Eden junta dentro do mapa");
+        Escrever(perfil,Z+"/main",new string('z',120000));
+        await pc.M.SincronizarAsync(jogo.Id);
+        Escrever(perfil,Z+"/main","z");
+        Conferir(await Sit(pc,jogo.Id)==Situacao.Estranho,"Eden detecta redução dentro do usuário");
+        var segunda=Path.Combine(Path.GetDirectoryName(perfil),new string('B',32));
+        Directory.CreateDirectory(segunda);
+        Conferir(MapaPastas.Perfis(raiz).First()==perfil && MapaPastas.Perfis(Path.Combine(raiz,"nand")).Length==2 &&
+            MapaPastas.Perfis(perfil).Single()==perfil && MapaPastas.Perfis(Path.GetDirectoryName(perfil)).Length==2,"Eden aceita as quatro raízes e ordena perfis");
+        // 0.14 (revisão): um jogo que está só no Switch (ou cuja pasta foi apagada no Eden) nunca some da nuvem quando o Eden envia
+        Directory.Delete(segunda);
+        Escrever(perfil,Z+"/main",new string('z',120000));
+        await pc.M.SincronizarAsync(jogo.Id);
+        const string Y = "0100000000010000";
+        await Enviar(Y,"Enzo",new(){["main"]=Encoding.UTF8.GetBytes("mario do switch")});
+        await pc.M.SincronizarAsync(jogo.Id);
+        bool chegouY = Ler(perfil,Y+"/main")=="mario do switch";
+        Directory.Delete(Path.Combine(perfil,Y),true);
+        Escrever(perfil,Z+"/main",new string('w',120000));
+        var envioSemY = await pc.M.SincronizarAsync(jogo.Id);
+        var depoisY = (await pc.M.JogoAsync(jogo.Id)).Atual;
+        Conferir(chegouY && envioSemY.Ok && depoisY.Arquivos.Any(a=>a.Caminho==Y+"/Enzo/main") && depoisY.Arquivos.Any(a=>a.Caminho==Z+"/Enzo/main" && a.Tamanho==120000),
+            "Eden: jogo que não está na pasta do Eden continua na nuvem ao enviar");
+        Conferir(await Sit(pc,jogo.Id)==Situacao.EmDia,"Eden: depois de enviar fica em dia (não envia de novo sem parar)");
         srv.Dispose();
     }
 
@@ -1204,6 +1311,14 @@ static class Program
         Escrever(Path.Combine(tituloPc, "00055d00", "data", "00000001"), "main", "save do pc");
         Escrever(Path.Combine(tituloPc, "00030800", "data", "00000001"), "main", "outro jogo");
         var (id, _) = await pc.M.CriarJogoAsync("Azahar (3DS)", tituloPc); await pc.M.SincronizarAsync(id);
+        var deck3ds=new Ponte3ds(deck.M.Ambiente,()=>deck.M);
+        Conferir(await deck3ds.ProcurarAsync(true)==id,"3DS encontra jogo de outro aparelho sem duplicar");
+        foreach(var separador in new[]{'/','\\'})
+        {
+            deck.M.Ambiente.Mudar(e=>{e.Ponte3dsJogo=null; e.Jogos.Add(new JogoLocal{Id=id,Pasta=tituloDeck.Replace('\\',separador)});});
+            Conferir(deck3ds.JogoId()==id,"3DS reconhece barra "+separador);
+            deck.M.Ambiente.Mudar(e=>e.Jogos.RemoveAll(j=>j.Id==id));
+        }
         Directory.CreateDirectory(tituloDeck); await deck.M.LigarAsync(id, tituloDeck); await deck.M.SincronizarAsync(id);
 
         var ponte = new Ponte3ds(pc.M.Ambiente, () => pc.M);

@@ -50,11 +50,12 @@ namespace GameModeSync
         static string Campo(string s) => (s ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ');
 
         /// <summary>O jogo "Saves do Switch" da nuvem (cria na primeira vez).</summary>
-        async Task<string> JogoId(Motor m)
+        public async Task<string> JogoId(Motor m,bool criar=true)
         {
             var id = _amb.Estado.PonteSwitchJogo;
             if (!string.IsNullOrEmpty(id) && await m.JogoAsync(id) != null) return id;
             var existente = (await m.JogosDaNuvemAsync()).FirstOrDefault(j => j.PerfilDe==null && j.Nome == "Saves do Switch");
+            if (!criar) return existente?.Id;
             id = existente?.Id ?? await m.CriarJogoSoNaNuvemAsync("Saves do Switch");
             _amb.Mudar(s => s.PonteSwitchJogo = id);
             return id;

@@ -108,11 +108,23 @@ namespace GameModeSync
                         try { File.Copy(ArquivoEstado, ArquivoEstado + ".estragado", true); } catch { }
                     }
                     _estado ??= new EstadoLocal();
+                    if (!_estado.R4Migrado)
+                    {
+                        _estado.R4Destino ??= _estado.R4MelonDsPasta;
+                        _estado.R4DestinoPokemon ??= _estado.R4FulldexPasta;
+                        _estado.R4Separar = !string.IsNullOrEmpty(_estado.R4DestinoPokemon);
+                        _estado.R4Migrado=true;
+                    }
                     if (string.IsNullOrEmpty(_estado.Aparelho)) _estado.Aparelho = Guid.NewGuid().ToString("N");
                     if (string.IsNullOrEmpty(_estado.NomeAparelho)) _estado.NomeAparelho = Environment.MachineName;
                     return _estado;
                 }
             }
+        }
+
+        internal void ConferirEstado()
+        {
+            lock (_lock) if (_estado!=null && MudouNoDisco()) _estado=null;
         }
 
         public JogoLocal Jogo(string id) { lock (_lock) return Estado.Jogos.FirstOrDefault(j => j.Id == id); }

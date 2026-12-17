@@ -21,7 +21,7 @@ using System.Windows.Threading;
 
 namespace GameModeSync.Ui
 {
-    public sealed class PainelSync : Grid
+    public sealed partial class PainelSync : Grid
     {
         public Ambiente Ambiente { get; }
         public Motor Motor { get; private set; }
@@ -115,14 +115,19 @@ namespace GameModeSync.Ui
             RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
             var topo = new StackPanel { Margin = new Thickness(20, 14, 20, 6) };
-            topo.Children.Add(Estilo.Txt("GameModeSync", 22, Estilo.Texto, true));
-            topo.Children.Add(Estilo.Txt(L.T("Os seus saves iguais em todos os aparelhos, com cópia antes de trocar e pergunta quando muda dos dois lados."), 12, Estilo.Fraco));
+            var marca=new StackPanel { Orientation=Orientation.Horizontal };
+            marca.Children.Add(new Border { Background=Estilo.Destaque, CornerRadius=new CornerRadius(9),
+                Padding=new Thickness(8,3,8,4),Margin=new Thickness(0,0,10,0),Child=Estilo.Txt("⇄",19,Brushes.White,true) });
+            var nomeApp=Estilo.Txt("GameModeSync",21,Estilo.Texto,true);
+            nomeApp.VerticalAlignment=VerticalAlignment.Center;
+            marca.Children.Add(nomeApp);
+            topo.Children.Add(marca);
             _faixaVersao = new StackPanel();
             topo.Children.Add(_faixaVersao);
             MostrarFaixaVersao();
             SetRow(topo, 0); Children.Add(topo);
 
-            _abas = new WrapPanel { Margin = new Thickness(14, 4, 20, 0) };   // 0.13: 8 abas; numa janela estreita elas descem de linha
+            _abas = new WrapPanel { Margin = new Thickness(18, 4, 18, 9) };   // 0.13: 8 abas; numa janela estreita elas descem de linha
             var barra = new Border { BorderBrush = Estilo.Borda, BorderThickness = new Thickness(0, 0, 0, 1), Child = _abas };
             SetRow(barra, 1); Children.Add(barra);
 
@@ -144,7 +149,7 @@ namespace GameModeSync.Ui
             _aba = a;
             _abas.Children.Clear();
             foreach (var (aba, nome) in new[] { (Aba.Jogos, L.T("Jogos")), (Aba.Aparelhos, L.T("Aparelhos")), (Aba.Atividade, L.T("Atividade")), (Aba.Configuracoes, L.T("Configurações")),
-                (Aba.Tres3ds, "3DS"), (Aba.Switch, "Switch"), (Aba.R4, L.T("Cartão R4")), (Aba.RetroArch, L.T("RetroArch (rede)")) })
+                (Aba.Tres3ds, "3DS"), (Aba.Switch, "Switch"), (Aba.R4, L.T("Cartão R4")), (Aba.RetroArch, "RetroArch") })
                 _abas.Children.Add(Estilo.Aba(nome, aba == a, () => AbrirAba(aba)));
             DesgrudarAntigos();
             _conteudo.Child = a switch
@@ -461,7 +466,7 @@ namespace GameModeSync.Ui
                 Estilo.Opcao(L.T("Igual ao Windows"), e.Tema is null or "auto", () => TrocarTema("auto")),
                 Estilo.Opcao(L.T("Claro"), e.Tema == "claro", () => TrocarTema("claro")),
                 Estilo.Opcao(L.T("Escuro"), e.Tema == "escuro", () => TrocarTema("escuro"))));
-            var aparencia = Estilo.Caixa(idi);
+            var aparencia = Estilo.Caixa(Secao(L.T("Idioma e tema"),idi));
 
             // ---- este aparelho: nome, motor e nuvem ----
             var apa = new StackPanel();
@@ -515,7 +520,7 @@ namespace GameModeSync.Ui
                     ini.Children.Add(a);
                     ini.Children.Add(Estilo.Linha(Estilo.Botao(L.T("Testar notificação"), () => Host.Notificar("GameModeSync", L.T("Assim aparece um aviso do GameModeSync.")))));
                 }
-                iniCx = Estilo.Caixa(ini);
+                iniCx = Estilo.Caixa(Secao(L.T("Iniciar e avisos"),ini));
             }
 
 
@@ -536,9 +541,9 @@ namespace GameModeSync.Ui
             aut.Children.Add(Estilo.Linha(
                 Estilo.Botao("⚙ " + L.T("Automático…"), OpcoesAutomatico),
                 Estilo.Botao("📂 " + L.T("Cópias de segurança"), () => AbrirPasta(Ambiente.PastaBackups))));
-            p.Children.Add(Estilo.Caixa(aut));
+            p.Children.Add(Estilo.Caixa(Secao(L.T("Automático e cópias de segurança"),aut)));
             if (iniCx != null) p.Children.Add(iniCx);
-            if (Motor != null) { p.Children.Add(Estilo.Caixa(CopiasZip())); p.Children.Add(Estilo.Caixa(Espaco())); }
+            if (Motor != null) { p.Children.Add(Estilo.Caixa(Secao(L.T("Cópia de tudo (.zip)"),CopiasZip()))); p.Children.Add(Estilo.Caixa(Espaco())); }
             p.Children.Add(aparencia);
 
             // ---- sobre e atualização ----
@@ -558,7 +563,7 @@ namespace GameModeSync.Ui
             botoesSobre.Add(Estilo.Botao(L.T("Política de privacidade"), () => AbrirSite("https://github.com/enzoleite78-svg/GameModeSync/blob/main/PRIVACIDADE.md")));
             botoesSobre.Add(Estilo.Botao("Ludusavi Manifest", () => AbrirSite(Ludusavi.Pagina)));
             sobre.Children.Add(Estilo.Linha(botoesSobre.ToArray()));
-            p.Children.Add(Estilo.Caixa(sobre));
+            p.Children.Add(Estilo.Caixa(Secao(L.T("Sobre"),sobre)));
 
             return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(20, 12, 20, 12), Content = p };
         }
@@ -674,7 +679,7 @@ namespace GameModeSync.Ui
             if (_auto == null) return;
             var e = Ambiente.Estado;
             if (Motor == null) { _auto.Text = ""; return; }
-            if (!e.AutomaticoLigado) { _auto.Text = "✋ " + L.T("Automático desligado neste aparelho: use \"Sincronizar agora\"."); return; }
+            if (!e.AutomaticoLigado) { _auto.Text = L.T("Automático desligado"); return; }
             if (_dono == null) { _auto.Text = L.T("Automático: quem está cuidando é o outro programa aberto (GameModeHub ou outra janela do GameModeSync)."); return; }
             if (_cicloRodando) { _auto.Text = "⟳ " + L.T("Automático: conferindo os jogos agora…"); return; }
             var falta = _proximoCiclo - DateTime.Now;
@@ -765,8 +770,17 @@ namespace GameModeSync.Ui
                 _lista.Children.Clear();
                 if (jogos.Count == 0)
                     _lista.Children.Add(Estilo.Caixa(Estilo.Txt(L.T("Nenhum jogo ainda. Clique em \"+ Adicionar jogo\" e escolha a pasta de saves de um emulador ou jogo."), 13, Estilo.Fraco)));
-                foreach (var j in jogos.OrderBy(j => j.Local == null).ThenBy(j => j.Nome, StringComparer.CurrentCultureIgnoreCase))
-                    _lista.Children.Add(CartaoJogo(j));
+                foreach(var grupo in jogos.GroupBy(j=>j.Grupo).OrderBy(g=>g.Key))
+                {
+                    var titulo=Estilo.Txt(EstadoJogo.TituloGrupo(grupo.Key)+"   ·   "+grupo.Count(),14,
+                        grupo.Key==0?Estilo.Amarelo:Estilo.Fraco,true);
+                    titulo.Margin=new Thickness(2,10,0,9);
+                    _lista.Children.Add(titulo);
+                    foreach(var j in grupo.OrderBy(x=>x.Situacao!=Situacao.Conflito).ThenBy(x=>x.Nome,StringComparer.CurrentCultureIgnoreCase))
+                    {
+                        _lista.Children.Add(CartaoJogo(j));
+                    }
+                }
             }
             finally { _atualizando = false; }
         }
@@ -873,19 +887,23 @@ namespace GameModeSync.Ui
             switch (a)
             {
                 case Aba.Tres3ds:
-                    p.Children.Add(Estilo.Caixa(Cartao3ds()));
+                    p.Children.Add(Azahar());
+                    p.Children.Add(Estilo.Caixa(Secao(L.T("Como conectar"),Cartao3ds())));
                     p.Children.Add(Estilo.Caixa(CartaoServidor()));
                     break;
                 case Aba.Switch:
-                    p.Children.Add(Estilo.Caixa(CartaoSwitch()));
+                    p.Children.Add(Eden());
+                    p.Children.Add(Estilo.Caixa(Secao(L.T("Como conectar"),CartaoSwitch())));
                     p.Children.Add(Estilo.Caixa(CartaoServidor()));
                     break;
                 case Aba.R4:
+                    DestinosR4(p);
                     p.Children.Add(Estilo.Caixa(CartaoR4()));
                     break;
                 default:
+                    RetroPastas(p);
                     p.Children.Add(Estilo.Caixa(CartaoRetroArch()));
-                    p.Children.Add(Estilo.Caixa(CartaoFulldex()));
+                    p.Children.Add(Estilo.Caixa(Secao("Pokémon Fulldex",CartaoFulldex())));
                     p.Children.Add(Estilo.Caixa(CartaoServidor()));
                     break;
             }
@@ -924,8 +942,8 @@ namespace GameModeSync.Ui
             var c = new StackPanel();
             var e = Ambiente.Estado;
             c.Children.Add(Estilo.Txt(L.T("Servidor da rede de casa"), 15, Estilo.Texto, true));
-            c.Children.Add(Estilo.Txt(L.T("O mesmo servidor atende o 3DS, o Switch, o RetroArch e o Fulldex. Ligar aqui liga para todos."), 12, Estilo.Fraco));
-            var liga = Estilo.Marcar(L.T("Ligar o servidor da rede de casa (para o 3DS conversar com o GameModeSync)"), e.ServidorLigado);
+            c.Children.Add(Estilo.Txt(L.T("Uma conexão para 3DS, Switch, RetroArch e Fulldex."), 12, Estilo.Fraco));
+            var liga = Estilo.Marcar(L.T("Ativar na rede de casa"), e.ServidorLigado);
             AoMudar(liga, v => { Ambiente.Mudar(s => s.ServidorLigado = v); LigarServidor(); AbrirAba(_aba); });
             c.Children.Add(liga);
             if (!e.ServidorLigado) return c;
@@ -1004,7 +1022,7 @@ namespace GameModeSync.Ui
             var c = new StackPanel();
             var e = Ambiente.Estado;
             c.Children.Add(Estilo.Txt(L.T("RetroArch"), 15, Estilo.Texto, true));
-            c.Children.Add(Estilo.Txt(L.T("Na \"Sincronização na nuvem\" do RetroArch (Switch, celular, Deck...), escolha WebDAV e use os dados abaixo. Os saves e states vão DIRETO para a nuvem, em dois jogos do GameModeSync; ligue esses jogos à pasta do RetroArch de cada PC para tudo ficar igual."), 12, Estilo.Fraco));
+            c.Children.Add(Estilo.Txt(L.T("No RetroArch, escolha WebDAV em Sincronização na nuvem."), 12, Estilo.Fraco));
             var liga = Estilo.Marcar(L.T("Ligar o RetroArch pela rede"), e.RetroArchLigado);
             AoMudar(liga, v => { Ambiente.Mudar(s => s.RetroArchLigado = v); AbrirAba(_aba); });
             c.Children.Add(liga);
@@ -1096,7 +1114,7 @@ namespace GameModeSync.Ui
         {
             var c = new StackPanel();
             c.Children.Add(Estilo.Txt(L.T("Cartão R4 (microSD no leitor do PC)"), 15, Estilo.Texto, true));
-            c.Children.Add(Estilo.Txt(L.T("Quando você coloca o microSD do R4 no PC, os saves de DS vão DIRETO para a nuvem (jogo \"Saves do R4\"). Ligue cada save a um save do PC (RetroArch, Fulldex...) para ele ir também para lá. Para jogar no 3DS com o save mais novo, use \"Trazer para o cartão\"."), 12, Estilo.Fraco));
+            c.Children.Add(Estilo.Txt(L.T("O cartão só recebe dados quando você escolhe trazer um save de volta."), 12, Estilo.Fraco));
             var liga = Estilo.Marcar(L.T("Mandar os saves do R4 para a nuvem sozinho quando o cartão entrar no PC"), Ambiente.Estado.R4Ligado);
             AoMudar(liga, v => { Ambiente.Mudar(s => s.R4Ligado = v); _cartoesVistos.Clear(); AbrirAba(_aba); });
             c.Children.Add(liga);
@@ -1105,50 +1123,9 @@ namespace GameModeSync.Ui
                 ? Estilo.Txt(L.T("Nenhum cartão do R4 no PC agora."), 12, Estilo.Fraco)
                 : Estilo.Selo(ICerto, Estilo.Verde, L.F("Cartão encontrado: {0}", cartoes[0].Nome)));
             if (Ambiente.Estado.R4Ligacoes.Count > 0) c.Children.Add(Estilo.Txt(L.F("{0} save(s) ligados a saves do PC.", Ambiente.Estado.R4Ligacoes.Count), 12, Estilo.Fraco));
-            // a regra: Pokémon no Fulldex, o resto no melonDS
-            var regra = Estilo.Marcar(L.T("Ligar sozinho: Pokémon no Pokémon Fulldex, os outros jogos de DS no melonDS"), Ambiente.Estado.R4LigarSozinho);
-            AoMudar(regra, v => { Ambiente.Mudar(s => s.R4LigarSozinho = v); AbrirAba(_aba); });
+            var regra=Estilo.Marcar(L.T("Ligar saves pelo nome"),Ambiente.Estado.R4LigarSozinho);
+            AoMudar(regra,v=>Ambiente.Mudar(e=>e.R4LigarSozinho=v));
             c.Children.Add(regra);
-            if (Ambiente.Estado.R4LigarSozinho)
-            {
-                var fd = R4.PastaFulldex();
-                var (mel, melInstalado) = R4.PastaMelonDs();
-                void Linha(string nome, string pasta, bool fulldex, string semPasta)
-                {
-                    var linha = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
-                    var botoes = new List<UIElement>();
-                    if (pasta == null)
-                        linha.Children.Add(Estilo.Txt("⚠ " + nome + ": " + semPasta, 12, Estilo.Amarelo));
-                    else if (R4.JogoDaPasta(pasta) != null)
-                        linha.Children.Add(Estilo.Selo(ICerto, Estilo.Verde, nome + ": " + pasta));
-                    else
-                    {
-                        linha.Children.Add(Estilo.Txt(L.F("{0}: achei a pasta {1}, mas ela ainda não está no GameModeSync.", nome, pasta), 12, Estilo.Amarelo));
-                        var por = Estilo.Botao(L.F("Pôr o {0} no GameModeSync", nome), async () =>
-                        {
-                            if (Motor == null) return;
-                            var erro = await R4.PrepararAsync(Motor, fulldex);
-                            if (erro != null) Estilo.Avisar(Dono, nome, erro, true);
-                            await Atualizar(); AbrirAba(_aba);
-                        }, true);
-                        por.IsEnabled = Motor != null;
-                        botoes.Add(por);
-                    }
-                    botoes.Add(Estilo.Botao(L.T("Escolher a pasta…"), () =>
-                    {
-                        var d = new Microsoft.Win32.OpenFolderDialog { Title = L.F("Pasta de saves do {0}", nome) };
-                        if (d.ShowDialog(Dono) != true) return;
-                        Ambiente.Mudar(s => { if (fulldex) s.R4FulldexPasta = d.FolderName; else s.R4MelonDsPasta = d.FolderName; });
-                        AbrirAba(_aba);
-                    }));
-                    linha.Children.Add(Estilo.Linha(botoes.ToArray()));
-                    c.Children.Add(linha);
-                }
-                Linha("Pokémon Fulldex", fd, true, L.T("não achei o Pokemon Fulldex.exe neste PC."));
-                Linha("melonDS", mel, false, melInstalado
-                    ? L.T("achei o melonDS, mas ele grava os saves ao lado das ROMs. No melonDS, abra Config → Path settings e escolha uma pasta só para os saves (Save files); depois volte aqui.")
-                    : L.T("não achei o melonDS neste PC. Depois de instalar, abra ele uma vez e escolha em Config → Path settings uma pasta só para os saves (Save files)."));
-            }
             var abrir = Estilo.Botao(L.T("Saves do cartão R4…"), () => JanelaR4());
             abrir.IsEnabled = cartoes.Count > 0 && Motor != null;
             c.Children.Add(Estilo.Linha(abrir));
@@ -1171,7 +1148,8 @@ namespace GameModeSync.Ui
                 var (_, semDestino) = await R4.LigarSozinho(Motor, leitura.Saves);
                 var motivos = semDestino.ToDictionary(x => x.save.Rel, x => x.motivo, StringComparer.OrdinalIgnoreCase);
                 var linhas = new List<UIElement>();
-                foreach (var s in leitura.Saves)
+                if (semDestino.Count>0) linhas.Add(Estilo.Txt(L.T("Ligar à mão"),16,Estilo.Amarelo,true));
+                foreach (var s in leitura.Saves.OrderByDescending(s=>motivos.ContainsKey(s.Rel)))
                 {
                     var bloco = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
                     bloco.Children.Add(Estilo.Txt(s.Nome, 14, Estilo.Texto, true));
@@ -1424,21 +1402,54 @@ namespace GameModeSync.Ui
             }
         }
 
+        readonly HashSet<string> _abertos=new();
+
+        static UIElement Secao(string nome,UIElement conteudo)
+        {
+            var p=new StackPanel();
+            var botao=Estilo.Botao("＋  "+nome,null);
+            conteudo.Visibility=Visibility.Collapsed;
+            bool aberta=false;
+            botao.Click+=(_,_)=>{
+                aberta=!aberta;
+                conteudo.Visibility=aberta?Visibility.Visible:Visibility.Collapsed;
+                botao.Content=(aberta?"−  ":"＋  ")+nome;
+            };
+            p.Children.Add(botao);
+            p.Children.Add(conteudo);
+            return p;
+        }
+
         UIElement CartaoJogo(EstadoJogo j)
         {
             var p = new StackPanel();
             var cab = new DockPanel();
+            var extra=new StackPanel { Margin=new Thickness(0,10,0,0) };
+            bool aberto=_abertos.Contains(j.Id);
+            extra.Visibility=aberto?Visibility.Visible:Visibility.Collapsed;
+            var mais=Estilo.Botao(aberto?L.T("Recolher"):L.T("Mais ações"),()=>{});
+            mais.Margin=new Thickness(14,0,0,0);
+            mais.Click+=(_,_)=>{
+                aberto=!aberto;
+                if (aberto) _abertos.Add(j.Id); else _abertos.Remove(j.Id);
+                extra.Visibility=aberto?Visibility.Visible:Visibility.Collapsed;
+                mais.Content=aberto?L.T("Recolher"):L.T("Mais ações");
+            };
+            DockPanel.SetDock(mais,Dock.Right);
+            cab.Children.Add(mais);
             var (ic, cor, st, gira) = Selo(j);
             var selo = Estilo.Selo(ic, cor, st, gira); DockPanel.SetDock(selo, Dock.Right);
             cab.Children.Add(selo);
-            cab.Children.Add(Estilo.Txt(j.Nome, 16, Estilo.Texto, true));
+            var nome=Estilo.Txt(j.Nome,17,null,true);
+            nome.VerticalAlignment=VerticalAlignment.Center;
+            cab.Children.Add(nome);
             p.Children.Add(cab);
 
             var falhou = Motor?.FalhaDe(j.Id);
             bool ruim = j.Situacao is Situacao.Conflito or Situacao.PastaVazia or Situacao.Erro or Situacao.SemPasta or Situacao.Estranho;
             var detalhe = falhou != null && j.Situacao is Situacao.Enviar or Situacao.Baixar ? falhou : j.Detalhe;
             if (st == L.T("App desatualizado")) { detalhe = Motor.Bloqueio; ruim = true; }
-            p.Children.Add(Estilo.Txt(detalhe, 12, ruim || (falhou != null && j.Situacao is Situacao.Enviar or Situacao.Baixar) ? cor : Estilo.Fraco));
+            if ((ruim && j.Situacao!=Situacao.Conflito) || falhou!=null || j.Grupo==1) p.Children.Add(Estilo.Txt(detalhe, 13, ruim || (falhou != null && j.Situacao is Situacao.Enviar or Situacao.Baixar) ? cor : Estilo.Fraco));
 
             if (j.Local?.IgnorarStates != true && (j.Retrato?.Arquivos.Any(a=>Pastas.EhState(a.Caminho))==true || j.Nuvem?.Atual?.Arquivos.Any(a=>Pastas.EhState(a.Caminho))==true))
             {
@@ -1447,21 +1458,21 @@ namespace GameModeSync.Ui
             }
             if (j.Situacao is Situacao.Conflito or Situacao.Estranho)
             {
-                if (j.Retrato?.Pokemon != null) p.Children.Add(Estilo.Txt(L.F("Neste aparelho • {0}", j.Retrato.Pokemon),13));
-                MostrarPokemon(p,j.Nuvem,j.Nuvem?.Atual);
+                p.Children.Add(CompararSaves(j));
             }
             var a = j.Nuvem?.Atual;
+            var info=extra;
             if (a != null)
-                p.Children.Add(Estilo.Txt(L.F("Nuvem: versão {0}, de {1}, {2}, {3} arquivo(s), {4}", a.Numero, a.NomeAparelho, L.Data(a.QuandoUtc.ToLocalTime()), a.Arquivos.Count, Pastas.Tamanho(a.Arquivos.Sum(x => x.Tamanho)))
+                info.Children.Add(Estilo.Txt(L.F("Nuvem: versão {0}, de {1}, {2}, {3} arquivo(s), {4}", a.Numero, a.NomeAparelho, L.Data(a.QuandoUtc.ToLocalTime()), a.Arquivos.Count, Pastas.Tamanho(a.Arquivos.Sum(x => x.Tamanho)))
                     + (a.EmBranco ? " " + L.T("(em branco)") : "") + (j.Nuvem.Automatico ? "" : "   ·   " + L.T("automático DESLIGADO")), 12, Estilo.Fraco));
             if (j.Local != null)
             {
                 var r = j.Retrato;
                 var aqui = r == null || r.Erro != null ? "" : r.Vazia ? " " + L.T("(vazia)") : " (" + L.F("{0} arquivo(s), {1}", r.Arquivos.Count, Pastas.Tamanho(r.Bytes))
                     + (r.MaisNovoUtc is { } d ? ", " + L.F("mudou em {0}", L.Data(d.ToLocalTime())) : "") + (r.EmBranco ? ", " + L.T("em branco") : "") + ")";
-                p.Children.Add(Estilo.Txt(L.F("Neste aparelho: {0}", j.Local.Pasta) + aqui, 12, Estilo.Fraco));
-                if (j.Local.UltimaSyncUtc is { } u) p.Children.Add(Estilo.Txt(L.F("Última sincronização neste aparelho: {0}", L.Ha(u)), 12, Estilo.Fraco));
-                if (j.Local.Processos?.Count > 0) p.Children.Add(Estilo.Txt(L.F("Não troca o save com aberto: {0}", string.Join(", ", j.Local.Processos)), 12, Estilo.Fraco));
+                info.Children.Add(Estilo.Txt(L.F("Neste aparelho: {0}", j.Local.Pasta) + aqui, 12, Estilo.Fraco));
+                if (j.Local.UltimaSyncUtc is { } u) extra.Children.Add(Estilo.Txt(L.F("Última sincronização neste aparelho: {0}", L.Ha(u)), 12, Estilo.Fraco));
+                if (j.Local.Processos?.Count > 0) extra.Children.Add(Estilo.Txt(L.F("Não troca o save com aberto: {0}", string.Join(", ", j.Local.Processos)), 12, Estilo.Fraco));
             }
 
             bool livre = !_ocupados.Contains(j.Id);
@@ -1470,8 +1481,8 @@ namespace GameModeSync.Ui
                 botoes.Add(Estilo.Botao(j.Sugestao != null ? L.T("Ligar à pasta anotada…") : L.T("Ligar a uma pasta deste aparelho…"), () => Ligar(j, j.Sugestao), true));
             else if (j.Situacao == Situacao.Conflito)
             {
-                botoes.Add(Estilo.Botao(L.T("Ficar com o deste aparelho"), () => _ = Escolher(j, Escolha.FicarComEste), false, Estilo.Azul));
-                botoes.Add(Estilo.Botao(L.T("Ficar com o da nuvem"), () => _ = Escolher(j, Escolha.FicarComNuvem), false, Estilo.Azul));
+                botoes.Add(Estilo.Botao(L.T("Ficar com o deste aparelho"), () => _ = Escolher(j, Escolha.FicarComEste), false));
+                botoes.Add(Estilo.Botao(L.T("Ficar com o da nuvem"), () => _ = Escolher(j, Escolha.FicarComNuvem), false));
                 botoes.Add(Estilo.Botao(L.T("Guardar os dois"), () => _ = Escolher(j, Escolha.GuardarOsDois), true));
             }
             else if (j.Situacao == Situacao.PastaVazia)
@@ -1483,12 +1494,19 @@ namespace GameModeSync.Ui
             }
             else if (j.Local != null && j.Situacao != Situacao.Erro)
                 botoes.Add(Estilo.Botao(L.T("Sincronizar agora"), () => _ = Sincronizar(j.Id, j.Nome, Escolha.Auto), j.Situacao is Situacao.Enviar or Situacao.Baixar or Situacao.Juntar));
-            if (j.Local != null) botoes.Add(Estilo.Botao("📂 " + L.T("Abrir pasta"), () => AbrirPasta(j.Local.Pasta)));
+            if (j.Grupo!=2 && botoes.Count>0)
+            {
+                foreach(var acao in botoes) acao.IsEnabled=livre;
+                p.Children.Add(Estilo.Linha(botoes.ToArray()));
+                botoes.Clear();
+            }
+            if (j.Local != null) botoes.Add(Estilo.Botao(L.T("Abrir pasta"), () => AbrirPasta(j.Local.Pasta)));
             if (j.Nuvem != null) botoes.Add(Estilo.Botao("📋 " + L.T("Detalhes…"), () => Detalhes(j)));
             if (j.Local != null) botoes.Add(Estilo.Botao(L.T("Saves deste jogo…"), () => _ = MenuPerfis(j)));
             botoes.Add(Estilo.Botao(L.T("Opções…"), () => Opcoes(j)));
             foreach (var b in botoes) if (b is Button bt) bt.IsEnabled = livre;
-            p.Children.Add(Estilo.Linha(botoes.ToArray()));
+            extra.Children.Add(Estilo.Linha(botoes.ToArray()));
+            p.Children.Add(extra);
             return Estilo.Caixa(p);
         }
 
@@ -1505,7 +1523,32 @@ namespace GameModeSync.Ui
             finally { _ocupados.Remove(id); await Atualizar(); }
         }
 
-        async void MostrarPokemon(StackPanel painel, JogoNuvem jogo, Versao versao)
+        Grid CompararSaves(EstadoJogo j)
+        {
+            var grade=new Grid { Margin=new Thickness(0,9,0,4) };
+            grade.ColumnDefinitions.Add(new ColumnDefinition());
+            grade.ColumnDefinitions.Add(new ColumnDefinition());
+            StackPanel Lado(int coluna,string titulo,string resumo)
+            {
+                var p=new StackPanel();
+                p.Children.Add(Estilo.Txt(titulo,13,null,true));
+                p.Children.Add(Estilo.Txt(resumo,12,Estilo.Fraco));
+                var caixa=new Border { Child=p,Background=Estilo.Fundo,CornerRadius=new CornerRadius(8),
+                    Padding=new Thickness(12,9,12,9),Margin=new Thickness(coluna==0?0:4,0,coluna==0?4:0,0) };
+                Grid.SetColumn(caixa,coluna);
+                grade.Children.Add(caixa);
+                return p;
+            }
+            var r=j.Retrato;
+            var v=j.Nuvem?.Atual;
+            var aqui=Lado(0,L.T("Neste aparelho"),Pastas.Tamanho(r?.Bytes??0)+(r?.MaisNovoUtc is DateTime d?"   ·   "+L.Data(d.ToLocalTime()):""));
+            if (r?.Pokemon!=null) aqui.Children.Add(Estilo.Txt(r.Pokemon,13));
+            var la=Lado(1,L.T("Nuvem")+"   ·   "+v?.NomeAparelho,v==null?"—":Pastas.Tamanho(v.Bytes)+"   ·   "+L.Data(v.QuandoUtc.ToLocalTime()));
+            MostrarPokemon(la,j.Nuvem,v,true);
+            return grade;
+        }
+
+        async void MostrarPokemon(StackPanel painel, JogoNuvem jogo, Versao versao,bool compacto=false)
         {
             if (versao == null || !versao.Arquivos.Any(a => SavePokemon.Candidato(a.Tamanho))) return;
             var linha = Estilo.Txt("",13);
@@ -1513,7 +1556,7 @@ namespace GameModeSync.Ui
             try
             {
                 var resumo = await Motor.ResumoPokemonAsync(jogo,versao);
-                if (resumo != null) linha.Text = L.F("Nuvem • {0}",resumo);
+                if (resumo != null) linha.Text = compacto?resumo.ToString():L.F("Nuvem • {0}",resumo);
             }
             catch (Exception ex) { Ambiente.Registro.Info(ex.Message); }
         }

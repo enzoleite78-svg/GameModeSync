@@ -48,20 +48,21 @@ namespace GameModeSync
             caminho ?? "", @"\.(?:state(?:\d+|\.auto)?|ss\d+|st\d+|mln|savestate|zs[0-9t]|sgm|ds\d+|p2s|ppst|bst)$",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-        public static Retrato Olhar(string pasta,bool ignorarStates=false)
+        public static Retrato Olhar(string pasta,bool ignorarStates=false,string mapa=null)
         {
             try
             {
                 if (string.IsNullOrWhiteSpace(pasta) || !Directory.Exists(pasta)) return new Retrato { Pasta = pasta, Erro = L.T("A pasta não existe.") };
                 var raiz = Path.GetFullPath(pasta);
                 string pokemon = null; bool pokemonRuim = false;
+                var filtro=new MapaPastas(mapa);
                 var lista = new List<ArquivoInfo>();
                 long bytes = 0; DateTime? novo = null; bool algumComDado = false;
                 var op = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, MaxRecursionDepth = 16, AttributesToSkip = FileAttributes.ReparsePoint };
                 foreach (var arq in Directory.EnumerateFiles(raiz, "*", op))
                 {
                     var rel = Path.GetRelativePath(raiz, arq).Replace('\\', '/');
-                    if (Ignorado(rel) || (ignorarStates && EhState(rel))) continue;
+                    if (filtro.ParaNuvem(rel)==null || Ignorado(rel) || (ignorarStates && EhState(rel))) continue;
                     if (lista.Count >= MaxArquivos) return new Retrato { Pasta = pasta, Erro = L.F("A pasta tem mais de {0} arquivos: não parece uma pasta de saves.", MaxArquivos) };
                     var fi = new FileInfo(arq);
                     var (sha, branco) = Hash(arq);

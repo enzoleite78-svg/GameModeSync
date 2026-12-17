@@ -56,7 +56,7 @@ public sealed partial class Motor
             Automatico=raiz.Automatico, CriadoUtc=DateTime.UtcNow, Formato=2, VersaoApp=Minha?.ToString(3) };
         if (copiar)
         {
-            var r=Pastas.Olhar(l.Pasta,l.IgnorarStates);
+            var r=Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa);
             if (!r.TemSave || r.PokemonRuim) return (null,r.Erro ?? L.T("Confira o save atual antes de trocar."));
             var copia=Json.Ler<JogoLocal>(Json.Bytes(l));
             copia.Id=novo.Id;
@@ -95,7 +95,7 @@ public sealed partial class Motor
             if (atual==null || alvo==null || alvo.Id!=perfil || Raiz(atual)!=Raiz(alvo) || Ambiente.Jogo(perfil)!=null ||
                 JogoMaisNovo(atual)!=null || JogoMaisNovo(alvo)!=null)
                 return new(false,L.T("Confira o save atual antes de trocar."));
-            var r=Pastas.Olhar(l.Pasta,l.IgnorarStates);
+            var r=Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa);
             var (s,d)=Decidir(l,r,atual);
             if (s==Situacao.Enviar)
             {
@@ -131,7 +131,7 @@ public sealed partial class Motor
             var copia=r.Vazia ? null : Backup(l,atual.Nome,"antes-de-trocar-perfil");
             void Verificar(string pasta,Retrato esperado)
             {
-                var conferir=Pastas.Olhar(pasta,l.IgnorarStates);
+                var conferir=Pastas.Olhar(pasta,l.IgnorarStates,l.Mapa);
                 if (conferir.Erro!=null || !Pastas.Iguais(conferir.Arquivos,esperado.Arquivos))
                     throw new IOException(L.T("O save mudou durante o download. Confira antes de continuar."));
             }

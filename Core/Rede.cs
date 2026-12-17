@@ -71,8 +71,8 @@ public sealed partial class Motor
         {
             ct.ThrowIfCancellationRequested();
             if (l.Processos is not { Count: > 0 } || EmuladorAberto(l) != null) continue;
-            var local = Pastas.Olhar(l.Pasta,l.IgnorarStates);
-            if (!local.TemSave || l.BaseArquivos != null && Pastas.Iguais(local.Arquivos,Filtrar(l,l.BaseArquivos))) continue;
+            var local = Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa);
+            if (!local.TemSave || l.BaseArquivos != null && Pastas.Iguais(local.Arquivos,FiltrarBase(l,l.BaseArquivos))) continue;
             await SincronizarAsync(l.Id,Escolha.Dormir,ct,true);
             if (SemRede) break;
         }

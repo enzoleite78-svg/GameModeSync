@@ -28,14 +28,14 @@ namespace GameModeSync.Ui
             Escuro = tema switch { "claro" => false, "escuro" => true, _ => WindowsEscuro() };
             if (Escuro)
             {
-                Fundo = Cor("#121418"); Cartao = Cor("#1B1E24"); Borda = Cor("#2B3038"); Texto = Cor("#E8EAED"); Fraco = Cor("#9AA2AD");
-                Destaque = Cor("#0F9F8F"); Neutro = Cor("#2A2F37"); CampoFundo = Cor("#22262D");
-                Verde = Cor("#34C77B"); Amarelo = Cor("#E8B23A"); Vermelho = Cor("#F06464"); Azul = Cor("#4C9DF5"); Perigo = Cor("#B83A3A");
+                Fundo = Cor("#0E1722"); Cartao = Cor("#172433"); Borda = Cor("#293B4D"); Texto = Cor("#E8EAED"); Fraco = Cor("#ACBDCD");
+                Destaque = Cor("#087C72"); Neutro = Cor("#243649"); CampoFundo = Cor("#101D2B");
+                Verde = Cor("#34C77B"); Amarelo = Cor("#E8B23A"); Vermelho = Cor("#F06464"); Azul = Cor("#3888CC"); Perigo = Cor("#B83A3A");
             }
             else
             {
-                Fundo = Cor("#F3F5F7"); Cartao = Cor("#FFFFFF"); Borda = Cor("#D8DDE3"); Texto = Cor("#1B1F24"); Fraco = Cor("#5E6875");
-                Destaque = Cor("#0B857A"); Neutro = Cor("#E4E8EC"); CampoFundo = Cor("#FFFFFF");
+                Fundo = Cor("#F1F5F8"); Cartao = Cor("#FFFFFF"); Borda = Cor("#D8DDE3"); Texto = Cor("#1B1F24"); Fraco = Cor("#5E6875");
+                Destaque = Cor("#087368"); Neutro = Cor("#E4E8EC"); CampoFundo = Cor("#FFFFFF");
                 Verde = Cor("#16843F"); Amarelo = Cor("#A86A00"); Vermelho = Cor("#C42B2B"); Azul = Cor("#1D63C9"); Perigo = Cor("#C42B2B");
             }
         }
@@ -72,7 +72,7 @@ namespace GameModeSync.Ui
                 Content = texto, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 6), Cursor = System.Windows.Input.Cursors.Hand,
                 Foreground = principal || cor != null ? Brushes.White : Texto, Background = cor ?? (principal ? Destaque : Neutro), FontSize = 13,
             };
-            b.Template = Modelo(6);
+            b.Template = Modelo(8);
             if (clique != null) b.Click += (_, _) => clique();
             return b;
         }
@@ -116,18 +116,18 @@ namespace GameModeSync.Ui
         {
             var b = new Button
             {
-                Content = texto, Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(0, 0, 4, 0), Cursor = System.Windows.Input.Cursors.Hand,
-                Background = Brushes.Transparent, Foreground = aberta ? Texto : Fraco, FontSize = 14, FontWeight = aberta ? FontWeights.SemiBold : FontWeights.Normal,
-                BorderBrush = aberta ? Destaque : Brushes.Transparent, BorderThickness = new Thickness(0, 0, 0, 3),
+                Content = texto, Padding = new Thickness(13, 9, 13, 9), Margin = new Thickness(0, 0, 4, 0), Cursor = System.Windows.Input.Cursors.Hand,
+                Background = aberta ? Suave(Verde,28) : Brushes.Transparent, Foreground = aberta ? Texto : Fraco, FontSize = 14, FontWeight = aberta ? FontWeights.SemiBold : FontWeights.Normal,
+                BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(0),
             };
-            b.Template = Modelo(0);
+            b.Template = Modelo(9);
             b.Click += (_, _) => clique();
             return b;
         }
 
         public static Border Caixa(UIElement dentro, double margemBaixo = 10) => new()
         {
-            Background = Cartao, BorderBrush = Borda, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
+            Background = Cartao, BorderBrush = Borda, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(13),
             Padding = new Thickness(14), Margin = new Thickness(0, 0, 0, margemBaixo), Child = dentro,
         };
 

@@ -100,15 +100,25 @@ namespace GameModeSync
         }
 
         /// <summary>Id do jogo da nuvem de "saves" ou "states" (acha pelo nome ou cria na primeira vez).</summary>
-        public async Task<string> JogoId(Motor m, string topo)
+        public static bool OrganizacaoDiferente(string pasta,Versao versao)
+        {
+            if (versao==null || versao.Arquivos.Count==0) return false;
+            var locais=Directory.EnumerateFiles(pasta,"*",new EnumerationOptions {
+                RecurseSubdirectories=true, MaxRecursionDepth=2, IgnoreInaccessible=false, AttributesToSkip=FileAttributes.ReparsePoint
+            }).Select(f=>Path.GetRelativePath(pasta,f).Replace('\\','/')).Where(f=>!Pastas.Ignorado(f)).ToList();
+            return locais.Count>0 && locais.Any(f=>f.Contains('/'))!=versao.Arquivos.Any(a=>a.Caminho.Contains('/'));
+        }
+
+        public async Task<string> JogoId(Motor m, string topo,bool criar=true)
         {
             var id = topo == "saves" ? _amb.Estado.RetroArchSaves : _amb.Estado.RetroArchStates;
             if (!string.IsNullOrEmpty(id) && await m.JogoAsync(id) != null) return id;
             var palavra = topo == "saves" ? "save" : "state";
-            var jogos = await m.JogosDaNuvemAsync();
+            var jogos = (await m.JogosDaNuvemAsync()).Where(j=>j.PerfilDe==null);
             var nome = topo == "saves" ? "RetroArch - Saves" : "RetroArch - States";
             var existente = jogos.FirstOrDefault(j => j.Nome == nome)
                 ?? jogos.FirstOrDefault(j => j.Nome.Contains("retroarch", StringComparison.OrdinalIgnoreCase) && j.Nome.Contains(palavra, StringComparison.OrdinalIgnoreCase));
+            if (!criar) return existente?.Id;
             id = existente?.Id ?? await m.CriarJogoSoNaNuvemAsync(nome);
             _amb.Mudar(s => { if (topo == "saves") s.RetroArchSaves = id; else s.RetroArchStates = id; });
             return id;

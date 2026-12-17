@@ -219,6 +219,17 @@ namespace GameModeSync
             return d.RootElement.TryGetProperty("mensagem", out var m) && m.ValueKind == System.Text.Json.JsonValueKind.String ? m.GetString() : null;
         }
 
+        // A janela acabou de gravar uma pasta. O serviço relê o estado antes de iniciar a transferência.
+        public async Task<Resultado> SincronizarVinculoAsync(string id)
+        {
+            if (EhDono) return await Sincronizar(id);
+            var json=await PedirAoServico("POST","/api/sincronizar?id="+Uri.EscapeDataString(id));
+            if (json==null) return new(false,L.T("Não consegui falar com o serviço do GameModeSync."));
+            using var doc=System.Text.Json.JsonDocument.Parse(json);
+            Ambiente.ConferirEstado();
+            return new(doc.RootElement.GetProperty("ok").GetBoolean(),doc.RootElement.GetProperty("mensagem").GetString());
+        }
+
         async Task<string> PedirAoServico(string metodo, string caminho)
         {
             try

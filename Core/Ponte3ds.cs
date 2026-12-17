@@ -51,8 +51,29 @@ namespace GameModeSync
         {
             var e = _amb.Estado;
             if (!string.IsNullOrEmpty(e.Ponte3dsJogo)) return _amb.Jogo(e.Ponte3dsJogo)?.Principal ?? e.Ponte3dsJogo;
-            var local=e.Jogos.FirstOrDefault(j => j.Pasta != null && j.Pasta.TrimEnd('\\', '/').EndsWith(@"title\00040000", StringComparison.OrdinalIgnoreCase));
+            var local=e.Jogos.FirstOrDefault(j => Pasta3ds(j.Pasta));
             return local?.Principal ?? local?.Id;
+        }
+
+        public static bool Pasta3ds(string pasta) =>
+            ("/"+pasta?.Replace('\\','/').TrimEnd('/')).EndsWith("/title/00040000",StringComparison.OrdinalIgnoreCase);
+
+        public async Task<string> ProcurarAsync(bool criar)
+        {
+            var m=_motor();
+            var id=JogoId();
+            if (id==null || await m.JogoAsync(id)==null)
+            {
+                var jogos=(await m.JogosDaNuvemAsync()).Where(j=>j.PerfilDe==null).ToList();
+                id=jogos.FirstOrDefault(j=>j.Nome=="Saves do 3DS")?.Id;
+                if (id==null)
+                    foreach(var j in jogos)
+                        if ((await m.LocaisAsync(j.Id)).Any(l=>!l.Sugestao && Pasta3ds(l.Pasta)))
+                        { id=j.Id; break; }
+                if (id==null && criar) id=await m.CriarJogoSoNaNuvemAsync("Saves do 3DS");
+            }
+            if (id!=null && _amb.Estado.Ponte3dsJogo!=id) _amb.Mudar(e=>e.Ponte3dsJogo=id);
+            return id;
         }
 
         public static string SemJogo => L.T("O GameModeSync ainda não tem o jogo do 3DS: adicione o Azahar ou o Citra (Jogos → Procurar jogos neste PC).");
@@ -61,7 +82,7 @@ namespace GameModeSync
         {
             var m = _motor();
             if (m == null) return Servidor.Erro(L.T("Escolha primeiro onde guardar os saves no GameModeSync."), 503);
-            var id = JogoId();
+            var id = JogoId() ?? await ProcurarAsync(false);
             if (id == null) return Servidor.Erro(SemJogo, 409);
             await _uma.WaitAsync();
             try

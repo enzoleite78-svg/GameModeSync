@@ -211,10 +211,10 @@ namespace GameModeSync
 
         // ================= ligações =================
         public R4Ligacao Ligacao(string rel) => _amb.Estado.R4Ligacoes.FirstOrDefault(l => l.Rel.Equals(rel, StringComparison.OrdinalIgnoreCase));
-        public void Ligar(string rel, string jogo, string caminho) => _amb.Mudar(s =>
+        public void Ligar(string rel, string jogo, string caminho,bool automatica=false) => _amb.Mudar(s =>
         {
             s.R4Ligacoes.RemoveAll(l => l.Rel.Equals(rel, StringComparison.OrdinalIgnoreCase));
-            s.R4Ligacoes.Add(new R4Ligacao { Rel = rel, Jogo = jogo, Caminho = caminho });
+            s.R4Ligacoes.Add(new R4Ligacao { Rel = rel, Jogo = jogo, Caminho = caminho, Automatica=automatica });
         });
         public void Desligar(string rel) => _amb.Mudar(s => s.R4Ligacoes.RemoveAll(l => l.Rel.Equals(rel, StringComparison.OrdinalIgnoreCase)));
         void GuardarBase(R4Ligacao l, string b) { if (l.Base == b) return; _amb.Mudar(s => { var x = s.R4Ligacoes.FirstOrDefault(y => y.Rel == l.Rel); if (x != null) x.Base = b; }); l.Base = b; }
@@ -513,8 +513,10 @@ namespace GameModeSync
         }
 
         /// <summary>Põe a pasta do Fulldex ou do melonDS no GameModeSync (liga ao jogo da nuvem de mesmo nome, se já existir). Devolve o erro ou null.</summary>
+        bool _regraAnterior;
         public async Task<string> PrepararAsync(Motor m, bool fulldex)
         {
+            _regraAnterior=true;
             var pasta = fulldex ? PastaFulldex() : PastaMelonDs().pasta;
             if (pasta == null) return fulldex ? L.T("Não achei a pasta de saves do Pokémon Fulldex.") : L.T("Não achei a pasta de saves do melonDS.");
             if (JogoDaPasta(pasta) != null) return null;
@@ -529,12 +531,82 @@ namespace GameModeSync
             return null;
         }
 
+        public async Task<string> JogoDestino(Motor m,bool pokemon)
+        {
+            var local=JogoDaPasta(pokemon?_amb.Estado.R4DestinoPokemon:_amb.Estado.R4Destino);
+            if (local!=null && await m.JogoAsync(local)!=null) return local;
+            var jogos=await m.JogosDaNuvemAsync();
+            var cartao=jogos.FirstOrDefault(j=>j.Id==_amb.Estado.R4Jogo) ??
+                jogos.FirstOrDefault(j=>j.PerfilDe==null && j.Nome=="Saves do R4");
+            var destino=pokemon?cartao?.DestinoPokemon:cartao?.DestinoDs;
+            return jogos.FirstOrDefault(j=>j.Id==destino)?.Id ??
+                jogos.FirstOrDefault(j=>j.PerfilDe==null && j.Nome==(pokemon?"Pokémon Fulldex":"melonDS"))?.Id;
+        }
+
+        public void DefinirDestino(bool pokemon,string pasta) => _amb.Mudar(e=>
+        {
+            if (pokemon) { e.R4DestinoPokemon=pasta; e.R4Separar=pasta!=null; }
+            else e.R4Destino=pasta;
+            e.R4Ligacoes.RemoveAll(x=>x.Automatica);
+        });
+
+        public async Task<string> VincularDestino(Motor m,string pasta,bool pokemon,string[] processos)
+        {
+            var cheia=Path.TrimEndingDirectorySeparator(Path.GetFullPath(pasta));
+            foreach(var c in Cartoes())
+                if ((cheia+Path.DirectorySeparatorChar).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(c.Raiz))+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+                    throw new IOException(L.T("Escolha uma pasta fora do cartão."));
+            var id=JogoDaPasta(pasta);
+            var alvo=await JogoDestino(m,pokemon);
+            var cartao=await JogoId(m);
+            if (id==cartao || (id!=null && alvo!=null && id!=alvo && _amb.Jogo(alvo)==null) ||
+                (id!=null && _amb.Jogo(id)?.Mapa!=null))
+                throw new IOException(L.T("Esta pasta já está ligada a outro jogo."));
+            string erro=null;
+            if (id==null)
+            {
+                id=alvo;
+                if (id==null) (id,erro)=await m.CriarJogoAsync(pokemon?"R4 · Pokémon":"R4 · DS",pasta,processos);
+                else erro=await m.LigarAsync(id,pasta,processos);
+            }
+            if (erro!=null) throw new IOException(erro);
+            await m.RegistrarDestinoAsync(cartao,id,pokemon);
+            DefinirDestino(pokemon,cheia);
+            return id;
+        }
+
+        Destino PorNome(Save s,string pasta,List<JogoNuvem> jogos)
+        {
+            var id=JogoDaPasta(pasta);
+            var jogo=jogos.FirstOrDefault(j=>j.Id==id);
+            if (jogo==null || !Directory.Exists(pasta)) return new(null,null,L.T("Escolha a pasta de destino."));
+            var arquivos=(jogo.Atual?.Arquivos.Select(a=>a.Caminho) ?? Enumerable.Empty<string>())
+                .Concat(Directory.EnumerateFiles(pasta).Select(Path.GetFileName))
+                .Where(c=>Path.GetExtension(c).ToLowerInvariant() is ".sav" or ".dsv" or ".srm")
+                .Distinct(StringComparer.Ordinal).ToList();
+            var mesmos=arquivos.Where(c=>Path.GetFileNameWithoutExtension(c).Equals(s.Nome,StringComparison.OrdinalIgnoreCase) &&
+                (s.Gba ? c.EndsWith(".srm",StringComparison.OrdinalIgnoreCase) : !c.EndsWith(".srm",StringComparison.OrdinalIgnoreCase))).ToList();
+            if (mesmos.Count==1) return new(id,mesmos[0],null);
+            // 0.14 (revisão): jogo novo (sem save com o mesmo nome no destino) vai como arquivo novo com o nome dele, para a pasta
+            // escolhida valer para todos os jogos (pedido dele). Não troca nenhum arquivo que já existe. Fica à mão só quando há
+            // dois com o mesmo nome, ou quando a pasta é do DeSmuME (.dsv sem nenhum .sav: o .dsv novo precisaria do rodapé dele).
+            bool soDsv=!s.Gba && arquivos.Any(c=>c.EndsWith(".dsv",StringComparison.OrdinalIgnoreCase)) &&
+                !arquivos.Any(c=>c.EndsWith(".sav",StringComparison.OrdinalIgnoreCase));
+            if (mesmos.Count>1 || soDsv)
+                return new(null,null,L.T("Ligar à mão"));
+            return new(id,s.Nome+(s.Gba?".srm":".sav"),null);
+        }
+
         public sealed record Destino(string Jogo, string Caminho, string Motivo);
 
         /// <summary>Para onde vai este save pela regra (Pokémon no Fulldex, o resto do DS no melonDS). Jogo null = não dá para ligar sozinho (Motivo diz por quê).</summary>
         public async Task<Destino> DestinoDe(Motor m, Save s, List<JogoNuvem> jogos = null)
         {
             jogos ??= await m.JogosDaNuvemAsync();
+            var estado=_amb.Estado;
+            var pasta=estado.R4Separar && EhPokemon(s)?estado.R4DestinoPokemon:estado.R4Destino;
+            if (pasta!=null) return PorNome(s,pasta,jogos);
+            if (!_regraAnterior) return new(null,null,L.T("Escolha a pasta de destino."));
             if (EhPokemon(s))
             {
                 var id = JogoDaPasta(PastaFulldex());
@@ -562,12 +634,24 @@ namespace GameModeSync
             int n = 0;
             if (!_amb.Estado.R4LigarSozinho) return (0, sem);
             List<JogoNuvem> jogos = null;
-            foreach (var s in saves.Where(x => !x.Branco && Ligacao(x.Rel) == null))
+            var lista=saves.ToList();
+            var repetidos=lista.GroupBy(s=>s.Nome,StringComparer.OrdinalIgnoreCase).Where(g=>g.Count()>1)
+                .Select(g=>g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var s in lista.Where(x => !x.Branco))
             {
+                var anterior=Ligacao(s.Rel);
+                if (anterior!=null && !anterior.Automatica) continue;
+                if ((_amb.Estado.R4Destino!=null || _amb.Estado.R4DestinoPokemon!=null) && repetidos.Contains(s.Nome))
+                {
+                    if (anterior!=null) Desligar(s.Rel);
+                    sem.Add((s,L.T("Ligar à mão")));
+                    continue;
+                }
+                if (anterior!=null) continue;
                 jogos ??= await m.JogosDaNuvemAsync();
                 var d = await DestinoDe(m, s, jogos);
                 if (d.Jogo == null) { sem.Add((s, d.Motivo)); continue; }
-                Ligar(s.Rel, d.Jogo, d.Caminho);
+                Ligar(s.Rel, d.Jogo, d.Caminho,true);
                 _amb.Registro.Info(L.F("Cartão R4: {0} ligado sozinho a {1}", s.Rel, d.Caminho));
                 n++;
             }
@@ -588,8 +672,8 @@ namespace GameModeSync
             if (erro != null) partes.Add(L.F("Não consegui guardar na nuvem ({0}).", erro));
             else if (mudados > 0) partes.Add(L.F("{0} save(s) do cartão guardados na nuvem.", mudados));
             var (ligados, semDestino) = await LigarSozinho(m, leitura.Saves);
-            if (ligados > 0) partes.Add(L.F("{0} save(s) ligados sozinhos (Pokémon no Fulldex, o resto no melonDS).", ligados));
-            if (semDestino.Count > 0) partes.Add(L.F("{0} save(s) sem destino ainda: abra \"Saves do cartão R4\" em Configurações.", semDestino.Count));
+            if (ligados > 0) partes.Add(L.F("{0} save(s) ligados pelo nome.", ligados));
+            if (semDestino.Count > 0) partes.Add(L.F("{0} save(s) para ligar à mão na aba Cartão R4.", semDestino.Count));
             foreach (var s in leitura.Saves)
             {
                 var l = Ligacao(s.Rel);

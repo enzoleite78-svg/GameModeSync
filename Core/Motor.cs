@@ -32,6 +32,17 @@ namespace GameModeSync
 
     public sealed class EstadoJogo
     {
+        public int Grupo => Situacao switch
+        {
+            Situacao.Conflito or Situacao.Estranho or Situacao.Erro or Situacao.PastaVazia or Situacao.SemPasta => 0,
+            Situacao.Enviar or Situacao.Baixar or Situacao.Juntar or Situacao.EsperandoInternet => 1,
+            _ => Local==null ? 3 : 2
+        };
+        public static string TituloGrupo(int grupo) => grupo switch
+        {
+            0=>L.T("Precisa de atenção"), 1=>L.T("Sincronização pendente"),
+            2=>L.T("Neste aparelho"), _=>L.T("Só na nuvem")
+        };
         public string Id { get; init; }
         public string Nome { get; init; }
         public JogoNuvem Nuvem { get; init; }
@@ -204,7 +215,7 @@ namespace GameModeSync
         {
             if (l == null) return new EstadoJogo { Id = n.Id, Nome = n.Nome, Nuvem = n, Situacao = Situacao.NaoLigado, Detalhe = L.T("Não está ligado a nenhuma pasta deste aparelho.") };
             l.NomeConhecido = n.Nome;
-            var r = Pastas.Olhar(l.Pasta,l.IgnorarStates);
+            var r = Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa);
             var (s, d) = Decidir(l, r, n);
             return new EstadoJogo { Id = n.Id, Nome = n.Perfil == null ? n.Nome : n.Nome + " · " + n.Perfil, Nuvem = n, Local = l, Retrato = r, Situacao = s, Detalhe = d };
         }
@@ -220,12 +231,38 @@ namespace GameModeSync
             return erro;
         }
 
-        static List<ArquivoInfo> Filtrar(JogoLocal l,List<ArquivoInfo> arquivos) =>
+        static List<ArquivoInfo> Filtrar(JogoLocal l,List<ArquivoInfo> arquivos)
+        {
+            if (arquivos==null || l.Mapa==null) return FiltrarBase(l,arquivos);
+            var mapa=new MapaPastas(l.Mapa);
+            var lista=new List<ArquivoInfo>();
+            foreach(var a in arquivos)
+            {
+                var rel=mapa.ParaLocal(a.Caminho);
+                if (rel==null || l.IgnorarStates && Pastas.EhState(rel)) continue;
+                lista.Add(new ArquivoInfo { Caminho=rel, Entrada=a.Entrada ?? a.Caminho,
+                    Pacote=a.Pacote, Tamanho=a.Tamanho, Sha256=a.Sha256 });
+            }
+            return lista;
+        }
+
+        static string Titulo(string rel) { int i = rel.IndexOf('/'); return i < 0 ? rel : rel[..i]; }
+
+        /// <summary>Bytes da nuvem para comparar com esta pasta. Com mapa (Eden): só os jogos que existem nesta pasta, para um
+        /// jogo que ficou só na nuvem não parecer "o save diminuiu".</summary>
+        static long BytesComparaveis(JogoLocal l, List<ArquivoInfo> nuvemLocal, List<ArquivoInfo> local)
+        {
+            if (l.Mapa == null) return nuvemLocal.Sum(a => a.Tamanho);
+            var t = local.Select(a => Titulo(a.Caminho)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return nuvemLocal.Where(a => t.Contains(Titulo(a.Caminho))).Sum(a => a.Tamanho);
+        }
+
+        static List<ArquivoInfo> FiltrarBase(JogoLocal l,List<ArquivoInfo> arquivos) =>
             l.IgnorarStates ? arquivos?.Where(a=>!Pastas.EhState(a.Caminho)).ToList() : arquivos;
 
         static Versao Filtrar(JogoLocal l,Versao v)
         {
-            if (!l.IgnorarStates || v==null || !v.Arquivos.Any(a=>Pastas.EhState(a.Caminho))) return v;
+            if (v==null || l.Mapa==null && (!l.IgnorarStates || !v.Arquivos.Any(a=>Pastas.EhState(a.Caminho)))) return v;
             var copia=Json.Ler<Versao>(Json.Bytes(v));
             copia.Arquivos=Filtrar(l,v.Arquivos);
             copia.Bytes=copia.Arquivos.Sum(a=>a.Tamanho);
@@ -248,7 +285,7 @@ namespace GameModeSync
             if (r.Erro != null) return (Directory.Exists(l.Pasta) ? Situacao.Erro : Situacao.SemPasta, r.Erro);
             var atual = Filtrar(l,n.Atual);
             if (r.PokemonRuim && (atual == null || !Pastas.Iguais(r.Arquivos,atual.Arquivos))) return (Situacao.Estranho,SavePokemon.Alerta);
-            if (atual?.Arquivos.Count==0 && l.IgnorarStates) atual=null;
+            if (atual?.Arquivos.Count==0 && (l.IgnorarStates || l.Mapa!=null)) atual=null;
             if (atual == null)
                 return r.TemSave ? (Situacao.Enviar, L.T("A nuvem ainda não tem save deste jogo."))
                                  : (Situacao.SemSave, r.Vazia ? L.T("Ainda não há save nem aqui nem na nuvem.") : L.T("A pasta só tem arquivos em branco: nada para enviar."));
@@ -261,13 +298,13 @@ namespace GameModeSync
                 return (Situacao.Conflito, L.T("Este aparelho e a nuvem têm saves DIFERENTES deste jogo. Escolha qual fica."));
             }
 
-            bool localMudou = !Pastas.Iguais(r.Arquivos, Filtrar(l,l.BaseArquivos));
-            bool nuvemMudou = atual.Numero != l.BaseNumero && (!l.IgnorarStates || !Pastas.Iguais(atual.Arquivos,Filtrar(l,l.BaseArquivos)));
+            bool localMudou = !Pastas.Iguais(r.Arquivos, FiltrarBase(l,l.BaseArquivos));
+            bool nuvemMudou = atual.Numero != l.BaseNumero && (l.Mapa==null && !l.IgnorarStates || !Pastas.Iguais(atual.Arquivos,FiltrarBase(l,l.BaseArquivos)));
             if (localMudou && !r.TemSave && !atual.EmBranco)
                 return (Situacao.PastaVazia, (r.Vazia ? L.T("A pasta deste aparelho ficou VAZIA, mas a nuvem tem save. Não vou enviar. Para trazer o da nuvem, use \"Ficar com o da nuvem\".") : L.T("Os arquivos deste aparelho ficaram EM BRANCO, mas a nuvem tem save. Não vou enviar. Para trazer o da nuvem, use \"Ficar com o da nuvem\"."))
                     );
             if (!localMudou && !nuvemMudou) return (Situacao.EmDia, L.T("Em dia."));
-            var estranho = localMudou ? Reducao(atual.Arquivos.Sum(a => a.Tamanho), r.Bytes, l) ?? SaveEstranho(Filtrar(l,l.BaseArquivos), r) : null;
+            var estranho = localMudou ? Reducao(BytesComparaveis(l, atual.Arquivos, r.Arquivos), r.Bytes, l) ?? SaveEstranho(FiltrarBase(l,l.BaseArquivos), r) : null;
 
             switch (l.Modo)
             {
@@ -282,7 +319,7 @@ namespace GameModeSync
 
             if (localMudou && !nuvemMudou) return estranho != null ? (Situacao.Estranho, estranho) : (Situacao.Enviar, L.T("O save deste aparelho mudou."));
             if (!localMudou) return (Situacao.Baixar, L.F("Tem save mais novo na nuvem (de {0}).", atual.NomeAparelho));
-            if (PodeJuntar(Filtrar(l,l.BaseArquivos), r.Arquivos, atual.Arquivos))
+            if (PodeJuntar(FiltrarBase(l,l.BaseArquivos), r.Arquivos, atual.Arquivos))
                 return estranho != null ? (Situacao.Estranho, estranho) :
                 (Situacao.Juntar, L.F("Mudou aqui e em {0}, mas em arquivos DIFERENTES: vai juntar os dois sozinho (com cópia antes).", atual.NomeAparelho));
             return (Situacao.Conflito, L.F("O save mudou AQUI e também na nuvem (em {0}). Escolha qual fica.", atual.NomeAparelho));
@@ -347,6 +384,14 @@ namespace GameModeSync
         }
 
         /// <summary>Cria um jogo SÓ na nuvem, sem pasta neste aparelho (ex.: "Saves do Switch", que chegam pela rede). Devolve o id.</summary>
+        internal async Task RegistrarDestinoAsync(string cartao,string jogo,bool pokemon)
+        {
+            var (n,et)=await LerJogoAsync(cartao);
+            if ((pokemon?n.DestinoPokemon:n.DestinoDs)==jogo) return;
+            if (pokemon) n.DestinoPokemon=jogo; else n.DestinoDs=jogo;
+            await Provedor.GravarAsync(CJogo(cartao),Json.Bytes(n),et);
+        }
+
         public async Task<string> CriarJogoSoNaNuvemAsync(string nome)
         {
             var id = Guid.NewGuid().ToString("N").Substring(0, 12);
@@ -422,17 +467,28 @@ namespace GameModeSync
         }
 
         /// <summary>Liga um jogo que já está na nuvem a uma pasta deste aparelho. Não mexe em nada: chame SincronizarAsync.</summary>
-        public async Task<string> LigarAsync(string id, string pasta, IEnumerable<string> processos = null)
+        public async Task<string> LigarAsync(string id, string pasta, IEnumerable<string> processos = null,string mapa=null)
         {
             var (j, _) = await LerJogoAsync(id);
             if (j == null) return L.T("Esse jogo não existe na nuvem.");
             await _cadastro.WaitAsync();
             try
             {
+                using var trava=await Task.Run(()=>Ambiente.PegarTrava(TimeSpan.FromSeconds(30)));
+                if (trava==null) return L.T("Outra sincronização está rodando. Tente de novo daqui a pouco.");
+                Ambiente.ConferirEstado();
                 if (j.PerfilDe != null || Ambiente.Estado.Jogos.Any(l=>l.Principal==id && l.Id!=id)) return L.T("Confira o save atual antes de trocar.");
                 var e = ConferirPasta(pasta, id);
                 if (e != null) return e;
-                await LigarLocalAsync(id, pasta, processos);
+                if (mapa==null && (Ambiente.Jogo(id)?.Mapa!=null || j.Nome=="Saves do Switch" || Ambiente.Estado.PonteSwitchJogo==id))
+                    return L.T("Escolha o perfil do Eden na aba Switch.");
+                if (mapa!=null)
+                {
+                    var filtro=new MapaPastas(mapa);
+                    if (!MapaPastas.Usuarios(j.Atual).Contains(filtro.Usuario) || !MapaPastas.Perfis(pasta).Contains(Path.TrimEndingDirectorySeparator(Path.GetFullPath(pasta))))
+                        return L.T("Escolha o perfil do Eden na aba Switch.");
+                }
+                await LigarLocalAsync(id, pasta, processos,mapa);
             }
             finally { _cadastro.Release(); }
             Reg.Info(L.F("\"{0}\" ligado à pasta {1}", j.Nome, pasta));
@@ -459,13 +515,13 @@ namespace GameModeSync
             return null;
         }
 
-        async Task LigarLocalAsync(string id, string pasta, IEnumerable<string> processos)
+        async Task LigarLocalAsync(string id, string pasta, IEnumerable<string> processos,string mapa=null)
         {
             var cheia = Path.GetFullPath(pasta);
             Ambiente.Mudar(s =>
             {
                 s.Jogos.RemoveAll(x => x.Id == id);
-                s.Jogos.Add(new JogoLocal { Id = id, PerfilAtivo=id, Principal=id, Pasta = cheia, Processos = processos?.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToList() ?? new() });
+                s.Jogos.Add(new JogoLocal { Id = id, PerfilAtivo=id, Principal=id, Mapa=mapa, Pasta = cheia, Processos = processos?.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToList() ?? new() });
             });
             var la = new LocalAparelho { Aparelho = EsteAparelho, NomeAparelho = Ambiente.Estado.NomeAparelho, Pasta = cheia, VistoUtc = DateTime.UtcNow };
             try { await Provedor.GravarAsync($"jogos/{id}/locais/{EsteAparelho}.json", Json.Bytes(la), null); } catch (Exception ex) { Reg.Erro(L.F("Não consegui anotar a pasta na nuvem: {0}", ex.Message)); }
@@ -541,6 +597,7 @@ namespace GameModeSync
         {
             using var trava = await Task.Run(() => Ambiente.PegarTrava(TimeSpan.FromSeconds(30)));
             if (trava == null) return new(false, L.T("Outra sincronização está rodando (aqui ou no GameModeHub). Tente de novo daqui a pouco."));
+            Ambiente.ConferirEstado();
             var l = Ambiente.Jogo(id);
             if (l == null) return new(false, L.T("Este jogo não está ligado a uma pasta deste aparelho."));
             JogoNuvem n; string et;
@@ -551,7 +608,7 @@ namespace GameModeSync
             if (JogoMaisNovo(n) is { } velho) return new(false, velho);
             try
             {
-                var r = await Task.Run(() => Pastas.Olhar(l.Pasta,l.IgnorarStates), ct);
+                var r = await Task.Run(() => Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa), ct);
                 if (r.Erro != null) return Falha(n, r.Erro);
                 var (sit, det) = Decidir(l, r, n);
                 if (escolha == Escolha.Dormir)
@@ -577,7 +634,7 @@ namespace GameModeSync
                 switch (sit)
                 {
                     case Situacao.EmDia:
-                        if (n.Atual != null && (l.BaseNumero != n.Atual.Numero || !Pastas.Iguais(Filtrar(l,l.BaseArquivos), r.Arquivos)))
+                        if (n.Atual != null && (l.BaseNumero != n.Atual.Numero || !Pastas.Iguais(FiltrarBase(l,l.BaseArquivos), r.Arquivos)))
                             GravarBase(l.Id, n.Atual.Numero, r.Arquivos);
                         return new(true, L.T("Em dia."));
                     case Situacao.Enviar: return await EnviarAsync(l, n, et, false, ct, "mudou", automatico);
@@ -622,11 +679,11 @@ namespace GameModeSync
             string nomePacote = null; bool gravou = false;
             try
             {
-                var ret = await Task.Run(() => Pastas.Olhar(l.Pasta,l.IgnorarStates), ct);
+                var ret = await Task.Run(() => Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa), ct);
                 if (ret.Erro != null) return Falha(n, ret.Erro);
                 if (ret.Arquivos.Count == 0) return Falha(n, L.T("A pasta está vazia: não há o que enviar."));
                 if (!escolhido && ret.PokemonRuim) return Falha(n,SavePokemon.Alerta);
-                if (!escolhido && n.Atual != null && Reducao(Filtrar(l,n.Atual.Arquivos).Sum(a => a.Tamanho),ret.Bytes,l) is string reducao)
+                if (!escolhido && n.Atual != null && Reducao(BytesComparaveis(l, Filtrar(l,n.Atual.Arquivos), ret.Arquivos),ret.Bytes,l) is string reducao)
                     return Falha(n,reducao);
                 if (ret.EmBranco && n.Atual != null && !n.Atual.EmBranco && !escolhido)
                     return Falha(n, L.T("RECUSEI enviar: os arquivos deste aparelho estão em branco e a nuvem tem save com conteúdo."));
@@ -644,6 +701,7 @@ namespace GameModeSync
                 bool tudoNovo = ret.Arquivos.Where(a => conhecido.ContainsKey(a.Sha256)).Select(a => conhecido[a.Sha256].pacote).Distinct().Count() > PacotesMaximo;
                 var novos = ret.Arquivos.Where(a => tudoNovo || !conhecido.ContainsKey(a.Sha256)).GroupBy(a => a.Sha256).Select(g => g.First()).ToList();
 
+                var mapa=new MapaPastas(l.Mapa);
                 var arquivos = new List<ArquivoInfo>();
                 if (novos.Count > 0)
                 {
@@ -655,10 +713,18 @@ namespace GameModeSync
                 foreach (var a in ret.Arquivos)
                 {
                     var (p, e) = noNovo.Contains(a.Sha256) ? (nomePacote, a.Sha256) : conhecido[a.Sha256];
-                    arquivos.Add(new ArquivoInfo { Caminho = a.Caminho, Tamanho = a.Tamanho, Sha256 = a.Sha256, Pacote = p, Entrada = e });
+                    arquivos.Add(new ArquivoInfo { Caminho = mapa.ParaNuvem(a.Caminho), Tamanho = a.Tamanho, Sha256 = a.Sha256, Pacote = p, Entrada = e });
                 }
-                if (l.IgnorarStates && n.Atual!=null)
-                    foreach (var state in n.Atual.Arquivos.Where(a=>Pastas.EhState(a.Caminho)))
+                // 0.14 (revisão): com mapa (Eden), o jogo que não tem pasta aqui continua na nuvem como estava. Apagar a pasta
+                // de um jogo no Eden (ou ainda não ter) nunca tira o save dele da versão atual: quem manda nele é o Switch.
+                var titulosAqui = l.Mapa == null ? null : ret.Arquivos.Select(a => Titulo(a.Caminho)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                bool Manter(ArquivoInfo a)
+                {
+                    var rel = mapa.ParaLocal(a.Caminho);
+                    return rel == null || (titulosAqui != null && !titulosAqui.Contains(Titulo(rel))) || (l.IgnorarStates && Pastas.EhState(a.Caminho));
+                }
+                if ((l.IgnorarStates || l.Mapa!=null) && n.Atual!=null)
+                    foreach (var state in n.Atual.Arquivos.Where(Manter))
                     {
                         var salvo=Json.Ler<ArquivoInfo>(Json.Bytes(state));
                         salvo.Pacote ??= n.Atual.Zip;
@@ -684,7 +750,7 @@ namespace GameModeSync
                 try { await Provedor.GravarAsync(CJogo(n.Id), Json.Bytes(n), et, ct); gravou = true; }
                 catch (ConflitoNaNuvemException) { return Falha(n, L.T("Outro aparelho enviou este jogo ao mesmo tempo. Nada foi perdido: sincronize de novo para ver quem ficou.")); }
 
-                GravarBase(l.Id, num, Filtrar(l,arquivos));
+                GravarBase(l.Id, num, l.Mapa != null ? ret.Arquivos : Filtrar(l,arquivos));   // com mapa: a base é o que está NESTA pasta (os jogos que ficaram só na nuvem não contam)
                 await LimparPacotesAsync(n);
                 var enviado = novos.Sum(a => a.Tamanho);
                 Reg.Transferencia(L.F("\"{0}\": enviado (versão {1}, {2} arquivo(s), {3})", n.Nome, num, arquivos.Count, Pastas.Tamanho(bytes))
@@ -1039,9 +1105,10 @@ namespace GameModeSync
             {
                 Directory.CreateDirectory(temp);
                 var ext = Path.Combine(temp, "x");
-                var r = await Task.Run(() => Pastas.Olhar(l.Pasta,l.IgnorarStates), ct);
+                var r = await Task.Run(() => Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa), ct);
                 if (r.Erro != null) return Falha(n, r.Erro);
                 v=Filtrar(l,v);
+                if (l.Mapa!=null && v.Arquivos.Count==0) return Falha(n,L.T("Essa cópia não tem save (está vazia ou em branco)."));
                 var avisoState=AvisoState(l,v);
                 if (avisoState!=null) Reg.Erro(avisoState);
                 if (v.EmBranco && r.TemSave && !escolhido)
@@ -1057,7 +1124,7 @@ namespace GameModeSync
 
                 await Task.Run(() =>
                 {
-                    var conferencia = Pastas.Olhar(l.Pasta,l.IgnorarStates);
+                    var conferencia = Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa);
                     if (conferencia.Erro != null || !Pastas.Iguais(r.Arquivos,conferencia.Arquivos))
                         throw new IOException(L.T("O save mudou durante o download. Confira antes de continuar."));
                     foreach (var a in v.Arquivos)
@@ -1078,8 +1145,8 @@ namespace GameModeSync
                     }
                 }, ct);
 
-                var depois = await Task.Run(() => Pastas.Olhar(l.Pasta,l.IgnorarStates), ct);
-                if (baseDepois != null) GravarBase(l.Id, baseDepois.Numero, baseDepois.Arquivos);
+                var depois = await Task.Run(() => Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa), ct);
+                if (baseDepois != null) GravarBase(l.Id, baseDepois.Numero, Filtrar(l,baseDepois.Arquivos));
                 else GravarBase(l.Id, v.Numero, depois.Arquivos);
                 Reg.Transferencia(L.F("\"{0}\": baixada a versão {1} (de {2})", n.Nome, v.Numero, v.NomeAparelho) + (copia != null ? L.F("; cópia do save anterior em {0}", copia) : ""));
                 Ambiente.Anotar(new EntradaHistorico { JogoId = n.Id, NomeJogo = n.Nome, Destino = Ambiente.Estado.NomeAparelho, Tipo = "baixado", Versao = v.Numero, Bytes = v.Arquivos.Sum(x => x.Tamanho), Arquivos = v.Arquivos.Count, DeQuem = v.NomeAparelho, Motivo = causa, Automatico = automatico });
@@ -1103,11 +1170,11 @@ namespace GameModeSync
             {
                 Directory.CreateDirectory(temp);
                 var ext = Path.Combine(temp, "x");
-                var r = await Task.Run(() => Pastas.Olhar(l.Pasta,l.IgnorarStates), ct);
+                var r = await Task.Run(() => Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa), ct);
                 if (r.Erro != null) return Falha(n, r.Erro);
-                if (!PodeJuntar(Filtrar(l,l.BaseArquivos), r.Arquivos, v.Arquivos))   // mudou de novo enquanto lia
+                if (!PodeJuntar(FiltrarBase(l,l.BaseArquivos), r.Arquivos, v.Arquivos))   // mudou de novo enquanto lia
                     return new(false, L.F("O save mudou AQUI e também na nuvem (em {0}). Escolha qual fica.", v.NomeAparelho));
-                var trazer = ArquivosMudados(Filtrar(l,l.BaseArquivos), v.Arquivos, false).ToList();
+                var trazer = ArquivosMudados(FiltrarBase(l,l.BaseArquivos), v.Arquivos, false).ToList();
                 var naoTrazer = new HashSet<string>(v.Arquivos.Select(a => a.Caminho).Where(p => !trazer.Contains(p, StringComparer.OrdinalIgnoreCase)), StringComparer.OrdinalIgnoreCase);
                 var (erroMontar, _, _) = await MontarVersaoAsync(n, v, ext, naoTrazer, ct);
                 if (erroMontar != null) return Falha(n, L.F("RECUSEI baixar: {0} O save deste aparelho não foi mexido.", erroMontar));
@@ -1145,6 +1212,7 @@ namespace GameModeSync
             if (await BloqueioAsync() is { } bloq) return new(false, bloq);
             using var trava = await Task.Run(() => Ambiente.PegarTrava(TimeSpan.FromSeconds(30)));
             if (trava == null) return new(false, L.T("Outra sincronização está rodando. Tente de novo daqui a pouco."));
+            Ambiente.ConferirEstado();
             var l = Ambiente.Jogo(id);
             if (l == null) return new(false, L.T("Este jogo não está ligado a uma pasta deste aparelho."));
             var (n, et) = await LerJogoAsync(id);
@@ -1308,6 +1376,7 @@ namespace GameModeSync
             if (await BloqueioAsync() is { } bloq) return new(false, bloq);
             using var trava = await Task.Run(() => Ambiente.PegarTrava(TimeSpan.FromSeconds(30)));
             if (trava == null) return new(false, L.T("Outra sincronização está rodando. Tente de novo daqui a pouco."));
+            Ambiente.ConferirEstado();
             var l = Ambiente.Jogo(id);
             if (l == null) return new(false, L.T("Este jogo não está ligado a uma pasta deste aparelho."));
             var raiz = PastaDeBackups(id);
@@ -1319,7 +1388,7 @@ namespace GameModeSync
             if (n == null) return new(false, L.T("Este jogo não existe mais na nuvem. A pasta deste aparelho não foi mexida."));
             var aberto = EmuladorAberto(l);
             if (aberto != null) return Falha(n, L.F("Feche o {0} antes: com ele aberto o save seria sobrescrito quando ele fechar.", aberto));
-            var ret = Pastas.Olhar(cheia,l.IgnorarStates);
+            var ret = Pastas.Olhar(cheia,l.IgnorarStates,zip?null:l.Mapa);
             if (ret.Erro != null) return Falha(n, ret.Erro);
             if (!ret.TemSave) return Falha(n, L.T("Essa cópia não tem save (está vazia ou em branco)."));
             try
@@ -1329,11 +1398,27 @@ namespace GameModeSync
                     // copia a escolhida para o temp ANTES: a cópia nova de agora pode tirar a mais velha da lista
                     var temp = Path.Combine(Ambiente.PastaTemp, Guid.NewGuid().ToString("N"));
                     Pastas.Copiar(cheia, temp);
+                    var origem=temp;
                     try
                     {
-                    var agora = Pastas.Olhar(l.Pasta,l.IgnorarStates);
+                    var agora = Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa);
                     if (agora.Erro != null) throw new IOException(agora.Erro);
-                    if (!Pastas.Iguais(ret.Arquivos,Pastas.Olhar(temp,l.IgnorarStates).Arquivos)) throw new InvalidDataException("SHA-256");
+                    if (!Pastas.Iguais(ret.Arquivos,Pastas.Olhar(temp,l.IgnorarStates,zip?null:l.Mapa).Arquivos)) throw new InvalidDataException("SHA-256");
+                    if (zip && l.Mapa!=null)
+                    {
+                        var mapa=new MapaPastas(l.Mapa);
+                        var pastaLocal=Path.Combine(temp,Guid.NewGuid().ToString("N"));
+                        foreach(var arquivo in ret.Arquivos)
+                            if (mapa.ParaLocal(arquivo.Caminho) is string rel)
+                            {
+                                var para=Pastas.Dentro(pastaLocal,rel);
+                                Directory.CreateDirectory(Path.GetDirectoryName(para));
+                                File.Copy(Pastas.Dentro(temp,arquivo.Caminho),para);
+                            }
+                        ret=Pastas.Olhar(pastaLocal,l.IgnorarStates,l.Mapa);
+                        if (!ret.TemSave) throw new IOException(L.T("Essa cópia não tem save (está vazia ou em branco)."));
+                        origem=pastaLocal;
+                    }
                     // atalho/link só DENTRO da pasta do save (a própria pasta pode ser um link, como no EmuDeck)
                     var raizSave = Path.TrimEndingDirectorySeparator(Path.GetFullPath(l.Pasta));
                     foreach (var a in ret.Arquivos)
@@ -1346,7 +1431,7 @@ namespace GameModeSync
                     if (EmuladorAberto(l) is string abertoAgora) throw new IOException(L.F("Feche o {0} antes: com ele aberto o save seria sobrescrito quando ele fechar.",abertoAgora));
                     foreach (var a in ret.Arquivos)
                     {
-                        var de = Pastas.Dentro(temp, a.Caminho);
+                        var de = Pastas.Dentro(origem, a.Caminho);
                         var para = Pastas.Dentro(l.Pasta, a.Caminho);
                         Directory.CreateDirectory(Path.GetDirectoryName(para));
                         var tmp = para + Guid.NewGuid().ToString("N") + ".gms-tmp";

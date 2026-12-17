@@ -57,6 +57,9 @@ namespace GameModeSync
 
     public sealed class JogoNuvem
     {
+        // IDs compartilhados pelo jogo "Saves do R4". Caminhos ficam só no aparelho.
+        public string DestinoDs { get; set; }
+        public string DestinoPokemon { get; set; }
         public string PerfilDe { get; set; }
         public string Perfil { get; set; }
         public int Formato { get; set; } = 1;
@@ -97,6 +100,7 @@ namespace GameModeSync
     /// <summary>0.8: um save do cartão R4 (Rel = caminho no cartão) ligado a um arquivo de um jogo da nuvem. Base = "miolo do cartão|miolo da nuvem" da última vez que ficaram iguais.</summary>
     public sealed class R4Ligacao
     {
+        public bool Automatica { get; set; }
         public string Rel { get; set; }
         public string Jogo { get; set; }
         public string Caminho { get; set; }
@@ -203,6 +207,10 @@ namespace GameModeSync
         /// <summary>Pasta "saves" do Pokémon Fulldex e pasta de saves do melonDS (achadas sozinhas ou escolhidas).</summary>
         public string R4FulldexPasta { get; set; }
         public string R4MelonDsPasta { get; set; }
+        public string R4Destino { get; set; }
+        public string R4DestinoPokemon { get; set; }
+        public bool R4Separar { get; set; }
+        public bool R4Migrado { get; set; }
         public List<JogoLocal> Jogos { get; set; } = new();
     }
 
@@ -210,6 +218,7 @@ namespace GameModeSync
     {
         public string PerfilAtivo { get; set; }
         public string Principal { get; set; }
+        public string Mapa { get; set; }
         public bool IgnorarStates { get; set; }
         public string NomeConhecido { get; set; }
         public bool IgnorarReducao { get; set; }

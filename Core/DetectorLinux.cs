@@ -123,6 +123,30 @@ namespace GameModeSync
             return achados;
         }
 
+        public static string SugerirPasta(string tipo)
+        {
+            string[] padroes=tipo switch
+            {
+                "3ds"=>["~/Emulation/saves/azahar/saves","~/Emulation/saves/citra/saves",
+                    "~/.var/app/org.azahar_emu.Azahar/data/azahar-emu/sdmc/Nintendo 3DS/*/*/title/00040000",
+                    "~/.local/share/azahar-emu/sdmc/Nintendo 3DS/*/*/title/00040000",
+                    "~/.local/share/citra-emu/sdmc/Nintendo 3DS/*/*/title/00040000"],
+                "saves" or "states"=>["~/Emulation/saves/retroarch/"+tipo,"~/.var/app/org.libretro.RetroArch/config/retroarch/"+tipo,"~/.config/retroarch/"+tipo],
+                "eden"=>["~/Emulation/saves/eden/saves","~/.local/share/eden","~/.var/app/*/data/eden"],
+                "r4"=>["~/Emulation/saves/melonds/saves","~/.var/app/net.kuribo64.melonDS/data/melonDS/saves","~/.var/app/net.kuribo64.melonDS/config/melonDS/saves"],
+                _=>[]
+            };
+            foreach(var padrao in padroes)
+                foreach(var caminho in Expandir(padrao,Casa()))
+                {
+                    var pasta=Real(caminho);
+                    if (tipo=="3ds" && !Ponte3ds.Pasta3ds(pasta)) continue;
+                    if (tipo=="eden" && Path.GetFileName(pasta)=="save") pasta=Path.Combine(pasta,"0000000000000000");
+                    if (Directory.Exists(pasta)) return pasta;
+                }
+            return "";
+        }
+
         public static string Casa()
         {
             var t = Environment.GetEnvironmentVariable("GMS_HOME_TESTE");

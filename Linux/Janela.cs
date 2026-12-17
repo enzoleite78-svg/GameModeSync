@@ -82,12 +82,12 @@ namespace GameModeSync.Linux
     {
         public static bool Claro;
         static IBrush C(string hex) => new SolidColorBrush(Color.Parse(hex));
-        public static IBrush Fundo => C(Claro ? "#F3F5F7" : "#1B1D22");
-        public static IBrush Caixa => C(Claro ? "#FFFFFF" : "#24272E");
-        public static IBrush Borda => C(Claro ? "#D9DEE5" : "#343842");
+        public static IBrush Fundo => C(Claro ? "#F1F5F8" : "#0E1722");
+        public static IBrush Caixa => C(Claro ? "#FFFFFF" : "#172433");
+        public static IBrush Borda => C(Claro ? "#D9DEE5" : "#293B4D");
         public static IBrush Texto => C(Claro ? "#1C1F24" : "#ECEFF4");
-        public static IBrush Fraco => C(Claro ? "#5B6470" : "#9AA3AF");
-        public static IBrush Destaque => C("#14A3A3");
+        public static IBrush Fraco => C(Claro ? "#5B6470" : "#ACBDCD");
+        public static IBrush Destaque => C("#087C72");
         public static IBrush Cor(string nome) => nome switch
         {
             "verde" => C("#2FB36B"), "azul" => C("#3B8EEA"), "amarelo" => C(Claro ? "#B7791F" : "#E0A526"), "vermelho" => C("#E5484D"), _ => Fraco,
@@ -100,15 +100,15 @@ namespace GameModeSync.Linux
 
         public static Button B(string texto, Action clique, bool principal = false)
         {
-            var b = new Button { Content = texto, Margin = new Thickness(0, 6, 8, 0), Padding = new Thickness(14, 8), FontSize = 14 };
+            var b = new Button { CornerRadius=new CornerRadius(8), Background=C(Claro?"#E4EDF3":"#243649"), Foreground=Texto, Content = texto, Margin = new Thickness(0, 6, 8, 0), Padding = new Thickness(14, 8), FontSize = 14 };
             if (principal) { b.Background = Destaque; b.Foreground = Brushes.White; }
-            b.Click += (_, _) => clique();
+            if (clique!=null) b.Click += (_, _) => clique();
             return b;
         }
 
         public static Border Cx(Control dentro) => new()
         {
-            Child = dentro, Background = Caixa, BorderBrush = Borda, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
+            Child = dentro, Background = Caixa, BorderBrush = Borda, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(13),
             Padding = new Thickness(16), Margin = new Thickness(0, 0, 0, 10),
         };
 
@@ -124,7 +124,7 @@ namespace GameModeSync.Linux
         }
     }
 
-    public sealed class Janela : Window
+    public sealed partial class Janela : Window
     {
         readonly Nucleo _n;
         Ambiente Amb => _n.Ambiente;
@@ -199,7 +199,7 @@ namespace GameModeSync.Linux
             using var rtb = new RenderTargetBitmap(new PixelSize(64, 64));
             using (var ctx = rtb.CreateDrawingContext())
             {
-                ctx.DrawEllipse(new SolidColorBrush(Color.Parse("#14A3A3")), null, new Point(32, 32), 30, 30);
+                ctx.DrawEllipse(new SolidColorBrush(Color.Parse("#087C72")), null, new Point(32, 32), 30, 30);
                 var caneta = new Pen(Brushes.White, 5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
                 foreach (var d in new[] { "M20 30 A12 12 0 0 1 41 22", "M43 14 L43 24 L33 24", "M44 34 A12 12 0 0 1 23 42", "M21 50 L21 40 L31 40" })
                     ctx.DrawGeometry(null, caneta, Geometry.Parse(d));
@@ -256,12 +256,17 @@ namespace GameModeSync.Linux
             _nuvem.Foreground = E.Fraco; _auto.Foreground = E.Fraco;
             // 0.13: igual ao Windows: topo com o nome e a faixa de versão nova; as mesmas 8 abas
             var topo = new StackPanel { Margin = new Thickness(18, 14, 18, 6), Spacing = 2 };
-            topo.Children.Add(E.T("GameModeSync", 22, null, true));
-            topo.Children.Add(E.T(L.T("Os seus saves iguais em todos os aparelhos, com cópia antes de trocar e pergunta quando muda dos dois lados."), 12, E.Fraco));
+            var marca=new StackPanel { Orientation=Orientation.Horizontal };
+            marca.Children.Add(new Border { Background=E.Destaque, CornerRadius=new CornerRadius(9),
+                Padding=new Thickness(8,3,8,4),Margin=new Thickness(0,0,10,0),Child=E.T("⇄",19,Brushes.White,true) });
+            var nomeApp=E.T("GameModeSync",21,E.Texto,true);
+            nomeApp.VerticalAlignment=VerticalAlignment.Center;
+            marca.Children.Add(nomeApp);
+            topo.Children.Add(marca);
             if (_nova != null) topo.Children.Add(E.Linha(E.T("⬆ " + L.F("Versão nova do GameModeSync disponível: {0}", _nova.Nome), 13, E.Cor("amarelo")),
                 E.B(L.F("Atualizar para a {0}", _nova.Nome), () => _ = AtualizarAgora(), true)));
             _abas.Items.Clear();
-            foreach (var nome in NomesAbas()) _abas.Items.Add(new TabItem { Header = nome, FontSize = 15 });
+            foreach (var nome in NomesAbas()) _abas.Items.Add(new TabItem { Header = nome, FontSize = 14, Padding=new Thickness(11,8) });
             if (_abas.Items[0] is TabItem jogos) jogos.Content = PaginaJogos();
             if (!_abaLigada)
             {
@@ -281,7 +286,7 @@ namespace GameModeSync.Linux
             AtualizarTopo();
         }
 
-        static string[] NomesAbas() => new[] { L.T("Jogos"), L.T("Aparelhos"), L.T("Atividade"), L.T("Configurações"), "3DS", "Switch", L.T("Cartão R4"), L.T("RetroArch (rede)") };
+        static string[] NomesAbas() => new[] { L.T("Jogos"), L.T("Aparelhos"), L.T("Atividade"), L.T("Configurações"), "3DS", "Switch", L.T("Cartão R4"), "RetroArch" };
         const int AbaConfiguracoes = 3, Aba3ds = 4, AbaSwitch = 5, AbaR4 = 6, AbaRetroArch = 7;
 
         static Control Rolagem(Control c) => new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = c } };
@@ -407,10 +412,17 @@ namespace GameModeSync.Linux
                 _ultimos = jogos;
                 var novos = new List<Control>();
                 if (jogos.Count == 0) novos.Add(E.Cx(E.T(L.T("Nenhum jogo ainda. Clique em \"+ Adicionar jogo\" e escolha a pasta de saves de um emulador ou jogo."), 14, E.Fraco)));
-                foreach (var j in jogos.OrderBy(j => j.Local == null).ThenBy(j => j.Nome, StringComparer.CurrentCultureIgnoreCase))
+                foreach(var grupo in jogos.GroupBy(j=>j.Grupo).OrderBy(g=>g.Key))
                 {
-                    try { novos.Add(Cartao(j)); }
-                    catch (Exception ex) { Amb.Registro.Erro(L.F("Não consegui mostrar \"{0}\": {1}", j.Nome, ex.Message)); novos.Add(E.Cx(E.T(j.Nome + ": " + ex.Message, 13, E.Cor("vermelho")))); }
+                    var titulo=E.T(EstadoJogo.TituloGrupo(grupo.Key)+"   ·   "+grupo.Count(),14,
+                        grupo.Key==0?E.Cor("amarelo"):E.Fraco,true);
+                    titulo.Margin=new Thickness(2,10,0,9);
+                    novos.Add(titulo);
+                    foreach(var j in grupo.OrderBy(x=>x.Situacao!=Situacao.Conflito).ThenBy(x=>x.Nome,StringComparer.CurrentCultureIgnoreCase))
+                    {
+                        try { novos.Add(Cartao(j)); }
+                        catch(Exception ex) { Amb.Registro.Erro(ex.Message); novos.Add(E.Cx(E.T(j.Nome+": "+ex.Message,13,E.Cor("vermelho")))); }
+                    }
                 }
                 _jogos.Children.Clear();
                 _jogos.Children.AddRange(novos);
@@ -418,7 +430,32 @@ namespace GameModeSync.Linux
             finally { _atualizando = false; }
         }
 
-        async void MostrarPokemon(StackPanel painel, JogoNuvem jogo, Versao versao)
+        Grid CompararSaves(EstadoJogo j)
+        {
+            var grade=new Grid { Margin=new Thickness(0,9,0,4) };
+            grade.ColumnDefinitions.Add(new ColumnDefinition());
+            grade.ColumnDefinitions.Add(new ColumnDefinition());
+            StackPanel Lado(int coluna,string titulo,string resumo)
+            {
+                var p=new StackPanel();
+                p.Children.Add(E.T(titulo,13,null,true));
+                p.Children.Add(E.T(resumo,12,E.Fraco));
+                var caixa=new Border { Child=p,Background=E.Fundo,CornerRadius=new CornerRadius(8),
+                    Padding=new Thickness(12,9,12,9),Margin=new Thickness(coluna==0?0:4,0,coluna==0?4:0,0) };
+                Grid.SetColumn(caixa,coluna);
+                grade.Children.Add(caixa);
+                return p;
+            }
+            var r=j.Retrato;
+            var v=j.Nuvem?.Atual;
+            var aqui=Lado(0,L.T("Neste aparelho"),Pastas.Tamanho(r?.Bytes??0)+(r?.MaisNovoUtc is DateTime d?"   ·   "+L.Data(d.ToLocalTime()):""));
+            if (r?.Pokemon!=null) aqui.Children.Add(E.T(r.Pokemon,13));
+            var la=Lado(1,L.T("Nuvem")+"   ·   "+v?.NomeAparelho,v==null?"—":Pastas.Tamanho(v.Bytes)+"   ·   "+L.Data(v.QuandoUtc.ToLocalTime()));
+            MostrarPokemon(la,j.Nuvem,v,true);
+            return grade;
+        }
+
+        async void MostrarPokemon(StackPanel painel, JogoNuvem jogo, Versao versao,bool compacto=false)
         {
             if (versao == null || !versao.Arquivos.Any(a => SavePokemon.Candidato(a.Tamanho))) return;
             var linha = E.T("",13);
@@ -426,21 +463,54 @@ namespace GameModeSync.Linux
             try
             {
                 var resumo = await M.ResumoPokemonAsync(jogo,versao);
-                if (resumo != null) linha.Text = L.F("Nuvem • {0}",resumo);
+                if (resumo != null) linha.Text = compacto?resumo.ToString():L.F("Nuvem • {0}",resumo);
             }
             catch (Exception ex) { Amb.Registro.Info(ex.Message); }
+        }
+
+        readonly HashSet<string> _abertos=new();
+
+        static Control Secao(string nome,Control conteudo)
+        {
+            var p=new StackPanel();
+            var botao=E.B("＋  "+nome,null);
+            conteudo.IsVisible=false;
+            bool aberta=false;
+            botao.Click+=(_,_)=>{
+                aberta=!aberta;
+                conteudo.IsVisible=aberta;
+                botao.Content=(aberta?"−  ":"＋  ")+nome;
+            };
+            p.Children.Add(botao);
+            p.Children.Add(conteudo);
+            return p;
         }
 
         Control Cartao(EstadoJogo j)
         {
             var p = new StackPanel { Spacing = 3 };
             var cab = new DockPanel();
+            var extra=new StackPanel { Margin=new Thickness(0,10,0,0) };
+            bool aberto=_abertos.Contains(j.Id);
+            extra.IsVisible=aberto;
+            var mais=E.B(aberto?L.T("Recolher"):L.T("Mais ações"),()=>{});
+            mais.Margin=new Thickness(14,0,0,0);
+            mais.Click+=(_,_)=>{
+                aberto=!aberto;
+                if (aberto) _abertos.Add(j.Id); else _abertos.Remove(j.Id);
+                extra.IsVisible=aberto;
+                mais.Content=aberto?L.T("Recolher"):L.T("Mais ações");
+            };
+            DockPanel.SetDock(mais,Dock.Right);
+            cab.Children.Add(mais);
             var (cor, texto) = _n.Selo(j);
             var selo = E.Selo(cor, texto); DockPanel.SetDock(selo, Dock.Right);
             cab.Children.Add(selo);
-            cab.Children.Add(E.T(j.Nome, 17, null, true));
+            var nome=E.T(j.Nome,17,null,true);
+            nome.VerticalAlignment=VerticalAlignment.Center;
+            cab.Children.Add(nome);
             p.Children.Add(cab);
-            if (j.Local != null) p.Children.Add(E.T(L.F("Pasta neste aparelho: {0}", j.Local.Pasta), 12, E.Fraco));
+            if (j.Local != null) extra.Children.Add(E.T(L.F("Pasta neste aparelho: {0}", j.Local.Pasta), 12, E.Fraco));
             if (j.Local?.IgnorarStates != true && (j.Retrato?.Arquivos.Any(a=>Pastas.EhState(a.Caminho))==true || j.Nuvem?.Atual?.Arquivos.Any(a=>Pastas.EhState(a.Caminho))==true))
             {
                 p.Children.Add(E.T(L.T("Inclui save states"),12));
@@ -448,11 +518,10 @@ namespace GameModeSync.Linux
             }
             if (j.Situacao is Situacao.Conflito or Situacao.Estranho)
             {
-                if (j.Retrato?.Pokemon != null) p.Children.Add(E.T(L.F("Neste aparelho • {0}", j.Retrato.Pokemon),13));
-                MostrarPokemon(p,j.Nuvem,j.Nuvem?.Atual);
+                p.Children.Add(CompararSaves(j));
             }
-            if (!string.IsNullOrWhiteSpace(j.Detalhe)) p.Children.Add(E.T(j.Detalhe, 13, E.Fraco));
-            if (j.Nuvem?.Atual is { } v) p.Children.Add(E.T(L.F("Versão {0} · {1} · {2}", v.Numero, v.NomeAparelho, L.Ha(v.QuandoUtc)), 12, E.Fraco));
+            if (j.Grupo<=1 && j.Situacao!=Situacao.Conflito && !string.IsNullOrWhiteSpace(j.Detalhe)) p.Children.Add(E.T(j.Detalhe, 13, E.Fraco));
+            if (j.Nuvem?.Atual is { } v) extra.Children.Add(E.T(L.F("Versão {0} · {1} · {2}", v.Numero, v.NomeAparelho, L.Ha(v.QuandoUtc)), 12, E.Fraco));
             var botoes = new List<Control>();
             if (j.Local == null)
             {
@@ -461,7 +530,7 @@ namespace GameModeSync.Linux
             }
             else
             {
-                botoes.Add(E.B(L.T("Sincronizar agora"), () => _ = Sincronizar(j.Id, Escolha.Auto), j.Situacao is Situacao.Enviar or Situacao.Baixar or Situacao.Juntar));
+                if (j.Situacao is not (Situacao.Conflito or Situacao.Estranho)) botoes.Add(E.B(L.T("Sincronizar agora"), () => _ = Sincronizar(j.Id, Escolha.Auto), j.Situacao is Situacao.Enviar or Situacao.Baixar or Situacao.Juntar));
                 if (j.Situacao is Situacao.Conflito or Situacao.Estranho)
                 {
                     botoes.Add(E.B(j.Situacao == Situacao.Estranho ? L.T("Enviar mesmo assim") : L.T("Ficar com o deste aparelho"), async () =>
@@ -472,6 +541,11 @@ namespace GameModeSync.Linux
                     {
                         if (await Perguntar(j.Nome, L.T("O save da NUVEM vem para este aparelho. O deste aparelho fica guardado numa cópia antes. Continuar?"))) await Sincronizar(j.Id, Escolha.FicarComNuvem);
                     }));
+                }
+                if (j.Grupo!=2)
+                {
+                    p.Children.Add(E.Linha(botoes.ToArray()));
+                    botoes.Clear();
                 }
                 botoes.Add(E.B(L.T("Saves deste jogo…"), () => _ = MenuPerfis(j)));
                 botoes.Add(E.B(L.T("Opções…"), async () =>
@@ -497,7 +571,8 @@ namespace GameModeSync.Linux
                     await M.DesligarAsync(j.Id); await Atualizar();
                 }));
             }
-            p.Children.Add(E.Linha(botoes.ToArray()));
+            (j.Local==null?p:extra).Children.Add(E.Linha(botoes.ToArray()));
+            p.Children.Add(extra);
             return E.Cx(p);
         }
 
@@ -561,7 +636,7 @@ namespace GameModeSync.Linux
         /// <summary>Caixa para escrever/colar o caminho + botão para escolher no gerenciador de arquivos.</summary>
         (Control campo, TextBox caixa) CampoPasta(string inicial, string titulo)
         {
-            var caixa = new TextBox { Text = inicial, Watermark = "/home/deck/...", MinWidth = 480 };
+            var caixa = new TextBox { Text = inicial, Watermark = "/home/deck/...", MinWidth = 130 };
             var escolher = E.B(L.T("Escolher pasta…"), async () =>
             {
                 try
@@ -968,7 +1043,7 @@ namespace GameModeSync.Linux
             aut.Children.Add(E.Linha(
                 E.B("⚙ " + L.T("Automático…"), () => _ = OpcoesAutomatico()),
                 E.B("📂 " + L.T("Cópias de segurança"), () => { try { Directory.CreateDirectory(Amb.PastaBackups); } catch { } Navegador.Abrir(Amb.PastaBackups); })));
-            tudo.Children.Add(E.Cx(aut));
+            tudo.Children.Add(E.Cx(Secao(L.T("Automático e cópias de segurança"),aut)));
 
             // ---- iniciar e avisos (no Deck: rodar sempre, plugin do Decky) ----
             var ini = new StackPanel { Spacing = 4 };
@@ -1008,10 +1083,10 @@ namespace GameModeSync.Linux
             ini.Children.Add(E.T(L.T("Plugin do Decky"), 14, null, true));
             ini.Children.Add(E.T(L.T("No Modo Jogo, aperte o botão \"…\" e abra o GameModeSync no menu do Decky: mostra cada jogo e tem Enviar agora / Baixar agora. Para instalar: Decky → Configurações → Modo desenvolvedor → Instalar plugin de um ZIP (GameModeSync-Decky.zip)."), 13, E.Fraco));
             ini.Children.Add(E.Selo(_n.EhDono || rodando ? "verde" : "amarelo", _n.EhDono || rodando ? L.T("O plugin consegue falar com o GameModeSync.") : L.T("Instale (acima) para o plugin funcionar também no Modo Jogo.")));
-            tudo.Children.Add(E.Cx(ini));
+            tudo.Children.Add(E.Cx(Secao(L.T("Iniciar e avisos"),ini)));
 
             // ---- cópias (.zip) e espaço usado (minimizável) ----
-            if (M != null) { tudo.Children.Add(E.Cx(CopiasZip())); tudo.Children.Add(E.Cx(Espaco())); }
+            if (M != null) { tudo.Children.Add(E.Cx(Secao(L.T("Cópia de tudo (.zip)"),CopiasZip()))); tudo.Children.Add(E.Cx(Espaco())); }
 
             // ---- aparência: idioma e tema ----
             var apr = new StackPanel { Spacing = 4 };
@@ -1024,7 +1099,7 @@ namespace GameModeSync.Linux
             apr.Children.Add(E.Linha(
                 E.B(L.T("Claro"), () => TrocarTema("claro"), est.Tema == "claro"),
                 E.B(L.T("Escuro"), () => TrocarTema("escuro"), est.Tema != "claro")));
-            tudo.Children.Add(E.Cx(apr));
+            tudo.Children.Add(E.Cx(Secao(L.T("Idioma e tema"),apr)));
 
             // ---- sobre e atualização ----
             var sobre = new StackPanel { Spacing = 4 };
@@ -1037,7 +1112,7 @@ namespace GameModeSync.Linux
                 E.B(_nova != null ? "⬆ " + L.F("Atualizar para a {0}", _nova.Nome) : L.T("Procurar atualização"), () => _ = AtualizarAgora(), _nova != null),
                 E.B(L.T("Política de privacidade"), () => Navegador.Abrir("https://github.com/enzoleite78-svg/GameModeSync/blob/main/PRIVACIDADE.md")),
                 E.B("Ludusavi Manifest", () => Navegador.Abrir(Ludusavi.Pagina))));
-            tudo.Children.Add(E.Cx(sobre));
+            tudo.Children.Add(E.Cx(Secao(L.T("Sobre"),sobre)));
             return tudo;
         }
 
@@ -1121,7 +1196,10 @@ namespace GameModeSync.Linux
         Control AbaRede(int aba)
         {
             var p = new StackPanel();
-            if (aba == AbaR4) { p.Children.Add(E.Cx(CartaoR4())); return p; }
+            if (aba == AbaSwitch) p.Children.Add(Eden());
+            if (aba == Aba3ds) p.Children.Add(Azahar());
+            if (aba == AbaRetroArch) RetroPastas(p);
+            if (aba == AbaR4) { DestinosR4(p); p.Children.Add(E.Cx(CartaoR4())); return p; }
             var carregando = E.T(L.T("Lendo…"), 13, E.Fraco);
             p.Children.Add(carregando);
             _ = MontarRede(p, carregando, aba);
@@ -1134,9 +1212,9 @@ namespace GameModeSync.Linux
             try { r = await _n.RedeAsync(); }
             catch (Exception ex) { r = new EstadoRede(Amb.Estado.ServidorLigado, false, ex.Message, Amb.Estado.ServidorPorta, null, Servidor.Enderecos(), null, 0, false); }
             p.Children.Remove(carregando);
-            if (aba == Aba3ds) p.Children.Add(E.Cx(Cartao3ds(r)));
-            else if (aba == AbaSwitch) p.Children.Add(E.Cx(CartaoSwitch()));
-            else { p.Children.Add(E.Cx(CartaoRetroArch(r))); p.Children.Add(E.Cx(CartaoFulldex(r))); }
+            if (aba == Aba3ds) p.Children.Add(E.Cx(Secao(L.T("Como conectar"),Cartao3ds(r))));
+            else if (aba == AbaSwitch) p.Children.Add(E.Cx(Secao(L.T("Como conectar"),CartaoSwitch())));
+            else { p.Children.Add(E.Cx(CartaoRetroArch(r))); p.Children.Add(E.Cx(Secao("Pokémon Fulldex",CartaoFulldex(r)))); }
             p.Children.Add(E.Cx(CartaoServidor(r, aba)));
         }
 
@@ -1181,8 +1259,8 @@ namespace GameModeSync.Linux
             var c = new StackPanel { Spacing = 4 };
             var e = Amb.Estado;
             c.Children.Add(E.T(L.T("Servidor da rede de casa"), 16, null, true));
-            c.Children.Add(E.T(L.T("O mesmo servidor atende o 3DS, o Switch, o RetroArch e o Fulldex. Ligar aqui liga para todos."), 13, E.Fraco));
-            var liga = new CheckBox { Content = E.T(L.T("Ligar o servidor da rede de casa (para o 3DS conversar com o GameModeSync)"), 13), IsChecked = e.ServidorLigado };
+            c.Children.Add(E.T(L.T("Uma conexão para 3DS, Switch, RetroArch e Fulldex."), 13, E.Fraco));
+            var liga = new CheckBox { Content = E.T(L.T("Ativar na rede de casa"), 13), IsChecked = e.ServidorLigado };
             liga.IsCheckedChanged += (_, _) => _ = MudarRede(s => s.ServidorLigado = liga.IsChecked == true);
             c.Children.Add(liga);
             if (!e.ServidorLigado) return c;
@@ -1257,7 +1335,7 @@ namespace GameModeSync.Linux
             var c = new StackPanel { Spacing = 4 };
             var e = Amb.Estado;
             c.Children.Add(E.T(L.T("RetroArch"), 16, null, true));
-            c.Children.Add(E.T(L.T("Na \"Sincronização na nuvem\" do RetroArch (Switch, celular, Deck...), escolha WebDAV e use os dados abaixo. Os saves e states vão DIRETO para a nuvem, em dois jogos do GameModeSync; ligue esses jogos à pasta do RetroArch de cada PC para tudo ficar igual."), 13, E.Fraco));
+            c.Children.Add(E.T(L.T("No RetroArch, escolha WebDAV em Sincronização na nuvem."), 13, E.Fraco));
             var liga = new CheckBox { Content = E.T(L.T("Ligar o RetroArch pela rede"), 13), IsChecked = e.RetroArchLigado };
             liga.IsCheckedChanged += (_, _) => _ = MudarRede(s => s.RetroArchLigado = liga.IsChecked == true);
             c.Children.Add(liga);
@@ -1317,54 +1395,16 @@ namespace GameModeSync.Linux
             var c = new StackPanel { Spacing = 4 };
             var e = Amb.Estado;
             c.Children.Add(E.T(L.T("Cartão R4 (microSD no leitor do PC)"), 16, null, true));
-            c.Children.Add(E.T(L.T("Quando você coloca o microSD do R4 no PC, os saves de DS vão DIRETO para a nuvem (jogo \"Saves do R4\"). Ligue cada save a um save do PC (RetroArch, Fulldex...) para ele ir também para lá. Para jogar no 3DS com o save mais novo, use \"Trazer para o cartão\"."), 13, E.Fraco));
+            c.Children.Add(E.T(L.T("O cartão só recebe dados quando você escolhe trazer um save de volta."), 13, E.Fraco));
             var liga = new CheckBox { Content = E.T(L.T("Mandar os saves do R4 para a nuvem sozinho quando o cartão entrar no PC"), 13), IsChecked = e.R4Ligado };
             liga.IsCheckedChanged += (_, _) => { Amb.Mudar(s => s.R4Ligado = liga.IsChecked == true); Reabrir(); };
             c.Children.Add(liga);
             var cartoes = PonteR4.Cartoes();
             c.Children.Add(cartoes.Count == 0 ? E.T(L.T("Nenhum cartão do R4 no PC agora."), 13, E.Fraco) : E.Selo("verde", L.F("Cartão encontrado: {0}", cartoes[0].Nome)));
             if (e.R4Ligacoes.Count > 0) c.Children.Add(E.T(L.F("{0} save(s) ligados a saves do PC.", e.R4Ligacoes.Count), 13, E.Fraco));
-            var regra = new CheckBox { Content = E.T(L.T("Ligar sozinho: Pokémon no Pokémon Fulldex, os outros jogos de DS no melonDS"), 13), IsChecked = e.R4LigarSozinho };
-            regra.IsCheckedChanged += (_, _) => { Amb.Mudar(s => s.R4LigarSozinho = regra.IsChecked == true); Reabrir(); };
+            var regra=new CheckBox { Content=L.T("Ligar saves pelo nome"),IsChecked=e.R4LigarSozinho };
+            regra.IsCheckedChanged+=(_,_)=>Amb.Mudar(s=>s.R4LigarSozinho=regra.IsChecked==true);
             c.Children.Add(regra);
-            if (e.R4LigarSozinho)
-            {
-                var r4 = _n.R4;
-                void Linha(string nome, string pasta, bool fulldex, string semPasta)
-                {
-                    var linha = new StackPanel { Spacing = 2, Margin = new Thickness(0, 4, 0, 0) };
-                    var botoes = new List<Control>();
-                    if (pasta == null) linha.Children.Add(E.T("⚠ " + nome + ": " + semPasta, 13, E.Cor("amarelo")));
-                    else if (r4.JogoDaPasta(pasta) != null) linha.Children.Add(E.Selo("verde", nome + ": " + pasta));
-                    else
-                    {
-                        linha.Children.Add(E.T(L.F("{0}: achei a pasta {1}, mas ela ainda não está no GameModeSync.", nome, pasta), 13, E.Cor("amarelo")));
-                        var por = E.B(L.F("Pôr o {0} no GameModeSync", nome), async () =>
-                        {
-                            if (M == null) return;
-                            var erro = await r4.PrepararAsync(M, fulldex);
-                            if (erro != null) await Avisar(nome, erro);
-                            await Atualizar(); Reabrir();
-                        }, true);
-                        por.IsEnabled = M != null;
-                        botoes.Add(por);
-                    }
-                    botoes.Add(E.B(L.T("Escolher a pasta…"), async () =>
-                    {
-                        var p = await EscolherPasta(L.F("Pasta de saves do {0}", nome));
-                        if (p == null) return;
-                        Amb.Mudar(s => { if (fulldex) s.R4FulldexPasta = p; else s.R4MelonDsPasta = p; });
-                        Reabrir();
-                    }));
-                    linha.Children.Add(E.Linha(botoes.ToArray()));
-                    c.Children.Add(linha);
-                }
-                var (mel, melInstalado) = r4.PastaMelonDs();
-                Linha("Pokémon Fulldex", r4.PastaFulldex(), true, L.T("não achei o Pokemon Fulldex.exe neste PC."));
-                Linha("melonDS", mel, false, melInstalado
-                    ? L.T("achei o melonDS, mas ele grava os saves ao lado das ROMs. No melonDS, abra Config → Path settings e escolha uma pasta só para os saves (Save files); depois volte aqui.")
-                    : L.T("não achei o melonDS neste PC. Depois de instalar, abra ele uma vez e escolha em Config → Path settings uma pasta só para os saves (Save files)."));
-            }
             Button agora = null;
             agora = E.B(L.T("Mandar os saves do cartão agora"), async () =>
             {
