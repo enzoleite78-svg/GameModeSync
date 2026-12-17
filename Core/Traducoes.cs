@@ -453,6 +453,14 @@ namespace GameModeSync
             A("Não consegui atualizar: {0}. O GameModeSync de agora continua.", "Couldn't update: {0}. The current GameModeSync keeps running.", "No pude actualizar: {0}. El GameModeSync actual sigue funcionando.");
             A("Não consegui mudar o início com o Windows: {0}", "Couldn't change starting with Windows: {0}", "No pude cambiar el inicio con Windows: {0}");
             A("Abrir GameModeSync", "Open GameModeSync", "Abrir GameModeSync");
+            // 0.12.3 (Linux/Deck)
+            A("Ou escreva (ou cole) o caminho da pasta:", "Or type (or paste) the folder path:", "O escribe (o pega) la ruta de la carpeta:");
+            A("Pastas achadas com nome parecido:", "Folders found with a similar name:", "Carpetas encontradas con nombre parecido:");
+            A("Escreva o caminho completo da pasta (começando com / ou ~/).", "Type the full folder path (starting with / or ~/).", "Escribe la ruta completa de la carpeta (empezando con / o ~/).");
+            A("A pasta {0} não existe. Criar agora? Ela começa vazia e o save da nuvem vem para ela.", "The folder {0} doesn't exist. Create it now? It starts empty and the cloud save comes to it.", "La carpeta {0} no existe. ¿Crearla ahora? Empieza vacía y la partida de la nube llega a ella.");
+            A("Outra pasta: escreva o nome do jogo e o caminho da pasta de saves.", "Another folder: type the game's name and the save folder path.", "Otra carpeta: escribe el nombre del juego y la ruta de la carpeta de partidas.");
+            A("Nome do jogo", "Game name", "Nombre del juego");
+            A("Ligar a esta pasta", "Link to this folder", "Vincular a esta carpeta");
             // 0.12.2 (Linux/Deck)
             A("Instalando…", "Installing…", "Instalando…");
             A("Erro na janela: {0}", "Window error: {0}", "Error en la ventana: {0}");

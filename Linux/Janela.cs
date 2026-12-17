@@ -47,6 +47,8 @@ namespace GameModeSync.Linux
                 var janela = new Janela(Programa.Nucleo);
                 d.MainWindow = janela;
                 CriarIcone(d, janela);
+                // 0.12.3: o sistema está saindo (Modo Jogo, desligar, reiniciar): nunca segurar
+                d.ShutdownRequested += (_, _) => Programa.Saindo = true;
             }
             base.OnFrameworkInitializationCompleted();
         }
@@ -161,8 +163,10 @@ namespace GameModeSync.Linux
             chamado.Start();
             Closing += (_, e) =>
             {
-                // 0.12.2: com o ícone perto do relógio, fechar só esconde (o automático continua), como no Windows
-                if (!Programa.Saindo && AppGms.TemBandeja && Amb.Estado.FecharMinimiza) { e.Cancel = true; Hide(); }
+                // 0.12.2: com o ícone perto do relógio, fechar só esconde (o automático continua), como no Windows.
+                // 0.12.3: SÓ quando é a pessoa clicando no X. Ao sair do Modo Desktop (voltar ao Modo Jogo, desligar) o sistema
+                // pede para fechar: esconder aqui contava como "recusou" e o Deck mostrava "saída cancelada".
+                if (!Programa.Saindo && e.CloseReason == WindowCloseReason.WindowClosing && AppGms.TemBandeja && Amb.Estado.FecharMinimiza) { e.Cancel = true; Hide(); }
             };
             Closed += (_, _) =>
             {
@@ -409,6 +413,7 @@ namespace GameModeSync.Linux
                         await Atualizar();
                     }));
                 botoes.Add(E.B(L.T("Versões…"), () => _ = Versoes(j)));
+                botoes.Add(E.B(L.T("Trocar pasta…"), () => _ = Ligar(j)));
                 botoes.Add(E.B(L.T("Tirar deste aparelho"), async () =>
                 {
                     if (!await Perguntar(j.Nome, L.T("Tirar este jogo deste aparelho? Nada é apagado: os saves ficam na pasta e na nuvem."))) return;
@@ -453,20 +458,60 @@ namespace GameModeSync.Linux
                     await Sincronizar(j.Id, Escolha.Auto);
                 }, sugerida));
             }
-            foreach (var l in sug) Opcao(l, true);
-            if (lugares.Count > sug.Count) p.Children.Add(E.T(L.T("Outras pastas de save achadas:"), 13, E.Fraco));
-            foreach (var l in lugares.Where(x => !sug.Contains(x))) Opcao(l, false);
-            p.Children.Add(E.B(L.T("Escolher outra pasta…"), async () =>
+            // 0.12.3: digitar/colar o caminho (também para TROCAR a pasta de um jogo já ligado). Começa com a pasta de agora,
+            // ou a que outro aparelho anotou para este (ex.: o caminho do Deck escrito no PC).
+            var (campo, caixa) = CampoPasta(j.Local?.Pasta ?? j.Sugestao ?? "", L.F("Pasta de saves de \"{0}\"", j.Nome));
+            p.Children.Add(E.T(L.T("Ou escreva (ou cole) o caminho da pasta:"), 13, E.Fraco));
+            p.Children.Add(campo);
+            p.Children.Add(E.B(L.T("Ligar a esta pasta"), async () =>
             {
-                var pasta = await EscolherPasta(L.F("Pasta de saves de \"{0}\"", j.Nome));
+                var pasta = await PastaPronta(caixa.Text, j.Nome);
                 if (pasta == null) return;
+                if (j.Local != null && string.Equals(Path.GetFullPath(pasta).TrimEnd('/'), Path.GetFullPath(j.Local.Pasta).TrimEnd('/'), StringComparison.Ordinal)) { w.Close(); return; }
                 w.Close();
                 var erro = await M.LigarAsync(j.Id, pasta);
                 if (erro != null) { await Avisar(j.Nome, erro); return; }
                 await Sincronizar(j.Id, Escolha.Auto);
-            }));
-            w = Dialogo(L.T("Ligar a uma pasta deste aparelho"), p, 760);
-            await w.ShowDialog(this);
+            }, true));
+            if (sug.Count > 0) p.Children.Add(E.T(L.T("Pastas achadas com nome parecido:"), 13, E.Fraco));
+            foreach (var l in sug) Opcao(l, true);
+            if (lugares.Count > sug.Count) p.Children.Add(E.T(L.T("Outras pastas de save achadas:"), 13, E.Fraco));
+            foreach (var l in lugares.Where(x => !sug.Contains(x))) Opcao(l, false);
+            w = Dialogo(j.Local != null ? L.T("Trocar pasta…") : L.T("Ligar a uma pasta deste aparelho"), p, 760);
+            await MostrarDialogo(w, "TrocarPasta");
+        }
+
+        /// <summary>Caixa para escrever/colar o caminho + botão para escolher no gerenciador de arquivos.</summary>
+        (Control campo, TextBox caixa) CampoPasta(string inicial, string titulo)
+        {
+            var caixa = new TextBox { Text = inicial, Watermark = "/home/deck/...", MinWidth = 480 };
+            var escolher = E.B(L.T("Escolher pasta…"), async () =>
+            {
+                try
+                {
+                    var p = await EscolherPasta(titulo);
+                    if (p != null) caixa.Text = p;
+                }
+                catch (Exception ex) { await Avisar("GameModeSync", ex.Message); }
+            });
+            var d = new DockPanel();
+            DockPanel.SetDock(escolher, Dock.Right);
+            d.Children.Add(escolher);
+            caixa.Margin = new Thickness(0, 6, 8, 0);
+            d.Children.Add(caixa);
+            return (d, caixa);
+        }
+
+        /// <summary>Confere o caminho escrito. Se a pasta não existe, pergunta e cria (vazia: o save da nuvem vem para ela). null = não serve.</summary>
+        async Task<string> PastaPronta(string escrito, string nome)
+        {
+            var pasta = Pastas.Limpar(escrito);
+            if (pasta.Length == 0 || !Path.IsPathRooted(pasta)) { await Avisar(nome, L.T("Escreva o caminho completo da pasta (começando com / ou ~/).")); return null; }
+            if (Pastas.Proibida(pasta) is string proibida) { await Avisar(nome, proibida); return null; }
+            if (Directory.Exists(pasta)) return pasta;
+            if (!await Perguntar(nome, L.F("A pasta {0} não existe. Criar agora? Ela começa vazia e o save da nuvem vem para ela.", pasta))) return null;
+            try { Directory.CreateDirectory(pasta); return pasta; }
+            catch (Exception ex) { await Avisar(nome, ex.Message); return null; }
         }
 
         /// <summary>Adicionar um jogo novo a partir de uma pasta deste aparelho.</summary>
@@ -532,10 +577,18 @@ namespace GameModeSync.Linux
                 var nome = l.Nome.Replace(" · EmuDeck", "");
                 p.Children.Add(E.B(nome + "  —  " + l.Pasta, () => _ = Criar(nome, l.Pasta, l.Processos)));
             }
-            p.Children.Add(E.B(L.T("Escolher outra pasta…"), async () =>
+            // 0.12.3: nome e caminho escritos (ou escolhidos) — para qualquer pasta, não só as achadas
+            p.Children.Add(E.T(L.T("Outra pasta: escreva o nome do jogo e o caminho da pasta de saves."), 13, E.Fraco));
+            var nomeNovo = new TextBox { Watermark = L.T("Nome do jogo"), MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 300 };
+            p.Children.Add(nomeNovo);
+            var (campo, caixa) = CampoPasta("", L.T("Pasta de saves"));
+            p.Children.Add(campo);
+            p.Children.Add(E.B(L.T("Adicionar jogo"), async () =>
             {
-                var pasta = await EscolherPasta(L.T("Pasta de saves"));
-                if (pasta != null) await Criar(Path.GetFileName(pasta.TrimEnd('/', '\\')), pasta, null);
+                var pasta = await PastaPronta(caixa.Text, L.T("Adicionar jogo"));
+                if (pasta == null) return;
+                var nome = string.IsNullOrWhiteSpace(nomeNovo.Text) ? Path.GetFileName(pasta.TrimEnd('/', '\\')) : nomeNovo.Text.Trim();
+                await Criar(nome, pasta, null);
             }, true));
             w = Dialogo(L.T("Adicionar jogo"), p, 760);
             await w.ShowDialog(this);
@@ -1020,7 +1073,7 @@ namespace GameModeSync.Linux
             Recarregar();   // 0.12.2: redesenhar a janela inteira (idioma, tema, instalar...) não pode derrubar o app
             await Task.Delay(500);
             var jogo=M == null ? null : (await M.VerTodosAsync()).FirstOrDefault(x=>x.Nuvem?.Nome=="A · Platinum");
-            if (jogo!=null) { await MenuPerfis(jogo); await Versoes(jogo); }
+            if (jogo!=null) { await MenuPerfis(jogo); await Versoes(jogo); await Ligar(jogo); }
             _fotoDialogo=null;
             for (int i = 0; i < 3; i++)
             {
