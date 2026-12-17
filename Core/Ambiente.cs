@@ -154,9 +154,9 @@ namespace GameModeSync
         }
 
         /// <summary>Dono por arquivo travado ("dono.lock" na pasta de dados). Solta sozinho se o processo morrer. null = outro já é.</summary>
-        public static IDisposable DonoPorArquivo(string pasta)
+        public static IDisposable DonoPorArquivo(string pasta, string arquivo = "dono.lock")
         {
-            try { return new FileStream(Path.Combine(pasta, "dono.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            try { return new FileStream(Path.Combine(pasta, arquivo), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
         }
 

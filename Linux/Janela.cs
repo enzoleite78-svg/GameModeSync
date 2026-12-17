@@ -36,8 +36,45 @@ namespace GameModeSync.Linux
 
         public override void OnFrameworkInitializationCompleted()
         {
-            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d) d.MainWindow = new Janela(Programa.Nucleo);
+            // 0.12.2: um erro num botão não derruba mais o app: fica anotado na Atividade
+            Dispatcher.UIThread.UnhandledException += (_, e) =>
+            {
+                try { Programa.Nucleo.Ambiente.Registro.Erro(L.F("Erro na janela: {0}", e.Exception.Message)); } catch { }
+                e.Handled = true;
+            };
+            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d)
+            {
+                var janela = new Janela(Programa.Nucleo);
+                d.MainWindow = janela;
+                CriarIcone(d, janela);
+            }
             base.OnFrameworkInitializationCompleted();
+        }
+
+        /// <summary>
+        /// 0.12.2: ícone perto do relógio (como no Windows). Só no Modo Desktop do Deck (KDE): no Modo Jogo não existe
+        /// bandeja, e a janela escondida ficaria "rodando" na Steam. Fechar a janela então só a esconde; "Sair" fecha.
+        /// </summary>
+        public static bool TemBandeja { get; private set; }
+
+        void CriarIcone(IClassicDesktopStyleApplicationLifetime d, Janela janela)
+        {
+            var desktop = Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP") ?? "";
+            if (OperatingSystem.IsWindows() || !desktop.Contains("KDE", StringComparison.OrdinalIgnoreCase) || Environment.GetEnvironmentVariable("GMS_FOTO") != null) return;
+            try
+            {
+                var menu = new NativeMenu();
+                var abrir = new NativeMenuItem(L.T("Abrir GameModeSync")); abrir.Click += (_, _) => janela.Mostrar();
+                var sinc = new NativeMenuItem(L.T("Sincronizar tudo")); sinc.Click += (_, _) => { janela.Mostrar(); janela.SincronizarTudoDoIcone(); };
+                var sair = new NativeMenuItem(L.T("Sair")); sair.Click += (_, _) => { Programa.Saindo = true; d.Shutdown(); };
+                menu.Items.Add(abrir); menu.Items.Add(sinc); menu.Items.Add(new NativeMenuItemSeparator()); menu.Items.Add(sair);
+                var t = new TrayIcon { Icon = Janela.Icone(), ToolTipText = "GameModeSync", Menu = menu, IsVisible = true };
+                t.Clicked += (_, _) => janela.Mostrar();
+                TrayIcon.SetIcons(this, new TrayIcons { t });
+                d.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                TemBandeja = true;
+            }
+            catch (Exception ex) { Programa.Nucleo.Ambiente.Registro.Info(ex.Message); }
         }
     }
 
@@ -97,7 +134,7 @@ namespace GameModeSync.Linux
         readonly StackPanel _jogos = new() { Spacing = 0 };
         readonly TextBlock _nuvem = E.T("", 13, null), _auto = E.T("", 13, null);
         List<EstadoJogo> _ultimos;
-        bool _atualizando;
+        bool _atualizando, _abaLigada;
         readonly DispatcherTimer _relogio = new() { Interval = TimeSpan.FromSeconds(15) };
 
         public Janela(Nucleo n)
@@ -108,39 +145,137 @@ namespace GameModeSync.Linux
             Width = 980; Height = 720; MinWidth = 640; MinHeight = 460;
             Background = E.Fundo;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            try { Icon = Icone(); } catch { }
             Montar();
             _n.Mudou += () => Dispatcher.UIThread.Post(() => { AtualizarTopo(); _ = Atualizar(); });
-            _relogio.Tick += (_, _) => { AtualizarTopo(); _ = Atualizar(); };
+            _relogio.Tick += (_, _) => { if (IsVisible) { AtualizarTopo(); _ = Atualizar(); } };
+            // outra janela pediu para esta aparecer (abriram o GameModeSync de novo pelo menu)
+            var chamado = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            chamado.Tick += (_, _) =>
+            {
+                var f = Path.Combine(Amb.Pasta, ArquivoMostrar);
+                if (!File.Exists(f)) return;
+                try { File.Delete(f); } catch { }
+                Mostrar();
+            };
+            chamado.Start();
+            Closing += (_, e) =>
+            {
+                // 0.12.2: com o ícone perto do relógio, fechar só esconde (o automático continua), como no Windows
+                if (!Programa.Saindo && AppGms.TemBandeja && Amb.Estado.FecharMinimiza) { e.Cancel = true; Hide(); }
+            };
+            Closed += (_, _) =>
+            {
+                if (AppGms.TemBandeja && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d) d.Shutdown();
+            };
             Opened += async (_, _) =>
             {
                 if (_n.Motor == null) _n.MontarMotor();
                 _n.Comecar();
                 _relogio.Start();
                 await Atualizar();
-                if (Environment.GetEnvironmentVariable("GMS_FOTO") is { Length: > 0 } foto) await Fotografar(foto);
+                if (Environment.GetEnvironmentVariable("GMS_FOTO") is { Length: > 0 } foto) { await Fotografar(foto); return; }
+                if (Amb.Estado.ProcurarAtualizacao) _ = ProcurarNova(false);
             };
+        }
+
+        public const string ArquivoMostrar = "mostrar-janela";
+
+        /// <summary>Traz a janela de volta (do ícone perto do relógio ou de outra abertura).</summary>
+        public void Mostrar()
+        {
+            Show();
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Activate();
+            AtualizarTopo(); _ = Atualizar();
+        }
+
+        public void SincronizarTudoDoIcone() => _ = SincronizarTudo();
+
+        /// <summary>O ícone do app (o mesmo desenho do Windows), desenhado aqui: bolinha verde-azulada com duas setas.</summary>
+        public static WindowIcon Icone()
+        {
+            using var rtb = new RenderTargetBitmap(new PixelSize(64, 64));
+            using (var ctx = rtb.CreateDrawingContext())
+            {
+                ctx.DrawEllipse(new SolidColorBrush(Color.Parse("#14A3A3")), null, new Point(32, 32), 30, 30);
+                var caneta = new Pen(Brushes.White, 5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+                foreach (var d in new[] { "M20 30 A12 12 0 0 1 41 22", "M43 14 L43 24 L33 24", "M44 34 A12 12 0 0 1 23 42", "M21 50 L21 40 L31 40" })
+                    ctx.DrawGeometry(null, caneta, Geometry.Parse(d));
+            }
+            var ms = new MemoryStream();
+            rtb.Save(ms);
+            ms.Position = 0;
+            return new WindowIcon(ms);
+        }
+
+        // =============================== ATUALIZAR PELO APP (0.12.2) ===============================
+        NovaVersao _nova;
+
+        async Task ProcurarNova(bool manual)
+        {
+            try
+            {
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("GameModeSync-atualizador");
+                _nova = await Atualizacoes.ProcurarAsync(http, Atualizacoes.Atual(Programa.VersaoNumero), Instalador.ArquivoDeck);
+                if (_nova != null) Recarregar();
+                else if (manual) await Avisar("GameModeSync", L.F("Você já está com a versão mais nova ({0}).", Programa.Versao));
+            }
+            catch (Exception ex) { if (manual) await Avisar("GameModeSync", L.F("Não consegui ver no GitHub: {0}", ex.Message)); }
+        }
+
+        async Task AtualizarAgora()
+        {
+            var n = _nova;
+            if (n == null) { await ProcurarNova(true); return; }
+            if (!await Perguntar("GameModeSync", L.F("Atualizar o GameModeSync de {0} para {1}? Ele baixa do GitHub, confere o arquivo (SHA-256), troca o programa e o serviço e abre de novo. Os seus jogos, saves e o login não mudam.", Programa.Versao, n.Nome))) return;
+            _auto.Text = L.F("Baixando a versão {0}…", n.Nome);
+            var erro = await Task.Run(() => Instalador.AtualizarAsync(n));
+            if (erro != null) { await Avisar("GameModeSync", erro); AtualizarTopo(); return; }
+            Programa.Saindo = true;
+            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d) d.Shutdown(); else Close();
+        }
+
+        /// <summary>Tira a peça do lugar onde ela estava (o Avalonia não deixa uma peça ter dois "pais": derrubava o app).</summary>
+        static void Soltar(Control c)
+        {
+            switch (c.Parent)
+            {
+                case Panel p: p.Children.Remove(c); break;
+                case Decorator d: d.Child = null; break;
+                case ContentControl cc: cc.Content = null; break;
+            }
         }
 
         void Montar()
         {
+            // 0.12.2: o Recarregar (idioma, tema, instalar, entrar no Google...) chama Montar de novo com as MESMAS peças
+            foreach (var c in new Control[] { _nuvem, _auto, _jogos, _abas }) Soltar(c);
             _nuvem.Foreground = E.Fraco; _auto.Foreground = E.Fraco;
             var topo = new StackPanel { Margin = new Thickness(18, 14, 18, 6), Spacing = 2 };
             topo.Children.Add(E.T("GameModeSync", 22, null, true));
             topo.Children.Add(_nuvem);
             topo.Children.Add(_auto);
-            topo.Children.Add(E.Linha(
+            var linha = E.Linha(
                 E.B("⟳ " + L.T("Sincronizar tudo"), () => _ = SincronizarTudo(), true),
                 E.B("+ " + L.T("Adicionar jogo"), () => _ = Adicionar()),
-                E.B(L.T("Procurar jogos neste Deck"), () => _ = ProcurarDeck())));
+                E.B(L.T("Procurar jogos neste Deck"), () => _ = ProcurarDeck()));
+            if (_nova != null) linha.Children.Add(E.B("⬆ " + L.F("Atualizar para a {0}", _nova.Nome), () => _ = AtualizarAgora(), true));
+            topo.Children.Add(linha);
             _abas.Items.Clear();
             _abas.Items.Add(new TabItem { Header = L.T("Jogos"), Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = _jogos } } });
             _abas.Items.Add(new TabItem { Header = L.T("Atividade"), Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaAtividade() } } });
             _abas.Items.Add(new TabItem { Header = L.T("Configurações"), Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaConfig() } } });
-            _abas.SelectionChanged += (_, _) =>
+            if (!_abaLigada)
             {
-                if (_abas.SelectedIndex == 1 && _abas.Items[1] is TabItem a) a.Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaAtividade() } };
-                if (_abas.SelectedIndex == 2 && _abas.Items[2] is TabItem c) c.Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaConfig() } };
-            };
+                _abaLigada = true;   // uma vez só (antes cada Recarregar somava mais um)
+                _abas.SelectionChanged += (_, _) =>
+                {
+                    if (_abas.SelectedIndex == 1 && _abas.Items.Count > 1 && _abas.Items[1] is TabItem a) a.Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaAtividade() } };
+                    if (_abas.SelectedIndex == 2 && _abas.Items.Count > 2 && _abas.Items[2] is TabItem c) c.Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaConfig() } };
+                };
+            }
             var d = new DockPanel();
             DockPanel.SetDock(topo, Dock.Top);
             d.Children.Add(topo);
@@ -743,11 +878,20 @@ namespace GameModeSync.Linux
                 ? E.Selo(Instalador.ServicoRodando() ? "verde" : "amarelo", Instalador.ServicoRodando() ? L.T("Instalado e rodando") : L.T("Instalado, mas o serviço está parado"))
                 : E.Selo("cinza", L.T("Ainda não instalado")));
             c4.Children.Add(E.Linha(
-                E.B(inst ? L.T("Atualizar instalação") : L.T("Instalar"), async () => { var e = Instalador.Instalar(); await Avisar("GameModeSync", e ?? L.T("GameModeSync instalado: atalho no menu e serviço ligado (também no Modo Jogo).")); Recarregar(); }, !inst),
+                E.B(inst ? L.T("Atualizar instalação") : L.T("Instalar"), async () =>
+                {
+                    // 0.12.2: o systemctl pode demorar (o serviço termina o que estava fazendo): fora da tela, para ela não congelar
+                    _auto.Text = L.T("Instalando…");
+                    string e;
+                    try { e = await Task.Run(() => Instalador.Instalar()); }
+                    catch (Exception ex) { e = ex.Message; }
+                    await Avisar("GameModeSync", e ?? L.T("GameModeSync instalado: atalho no menu e serviço ligado (também no Modo Jogo)."));
+                    Recarregar();
+                }, !inst),
                 E.B(L.T("Desinstalar"), async () =>
                 {
                     if (!await Perguntar("GameModeSync", L.T("Tirar o atalho e o serviço? Os seus dados e saves continuam."))) return;
-                    var e = Instalador.Desinstalar(); await Avisar("GameModeSync", e ?? L.T("Atalho e serviço tirados. Os seus dados e saves continuam.")); Recarregar();
+                    var e = await Task.Run(() => Instalador.Desinstalar()); await Avisar("GameModeSync", e ?? L.T("Atalho e serviço tirados. Os seus dados e saves continuam.")); Recarregar();
                 })));
             tudo.Children.Add(E.Cx(c4));
 
@@ -775,7 +919,15 @@ namespace GameModeSync.Linux
             var c7 = new StackPanel { Spacing = 4 };
             c7.Children.Add(E.T(L.T("Sobre"), 16, null, true));
             c7.Children.Add(E.T(L.F("GameModeSync {0} · parte do projeto GameModeHub. Código escrito do zero.", Programa.Versao) + "\n" + L.F("dados em {0}", Amb.Pasta), 13, E.Fraco));
-            c7.Children.Add(E.Linha(E.B(L.T("Política de privacidade"), () => Navegador.Abrir("https://github.com/enzoleite78-svg/GameModeSync/blob/main/PRIVACIDADE.md"))));
+            c7.Children.Add(E.Linha(
+                E.B(_nova != null ? "⬆ " + L.F("Atualizar para a {0}", _nova.Nome) : L.T("Procurar atualização"), () => _ = AtualizarAgora(), _nova != null),
+                E.B(L.T("Política de privacidade"), () => Navegador.Abrir("https://github.com/enzoleite78-svg/GameModeSync/blob/main/PRIVACIDADE.md"))));
+            var procurar = new CheckBox { Content = E.T(L.T("Procurar versão nova sozinho ao abrir"), 13), IsChecked = est.ProcurarAtualizacao };
+            procurar.IsCheckedChanged += (_, _) => Amb.Mudar(s => s.ProcurarAtualizacao = procurar.IsChecked == true);
+            var fecharJanela = new CheckBox { Content = E.T(L.T("No Modo Desktop, fechar a janela deixa o GameModeSync perto do relógio"), 13), IsChecked = est.FecharMinimiza };
+            fecharJanela.IsCheckedChanged += (_, _) => Amb.Mudar(s => s.FecharMinimiza = fecharJanela.IsChecked == true);
+            c7.Children.Add(procurar);
+            c7.Children.Add(fecharJanela);
             tudo.Children.Add(E.Cx(c7));
             return tudo;
         }
@@ -865,6 +1017,8 @@ namespace GameModeSync.Linux
         {
             Directory.CreateDirectory(pasta);
             _fotoDialogo=Path.Combine(pasta,$"linux-{L.Atual}-");
+            Recarregar();   // 0.12.2: redesenhar a janela inteira (idioma, tema, instalar...) não pode derrubar o app
+            await Task.Delay(500);
             var jogo=M == null ? null : (await M.VerTodosAsync()).FirstOrDefault(x=>x.Nuvem?.Nome=="A · Platinum");
             if (jogo!=null) { await MenuPerfis(jogo); await Versoes(jogo); }
             _fotoDialogo=null;

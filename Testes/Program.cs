@@ -1673,5 +1673,31 @@ static class Program
         var a3 = Ambiente.DonoPorArquivo(pastaDono);
         Conferir(a3 != null, "Linux: quando o dono fecha, o outro assume");
         a3?.Dispose();
+        var j1 = Ambiente.DonoPorArquivo(pastaDono, "janela.lock");
+        Conferir(j1 != null && Ambiente.DonoPorArquivo(pastaDono, "janela.lock") == null, "Linux: só uma janela aberta por vez (a segunda chama a primeira)");
+        j1?.Dispose();
+
+        // 0.12.2: atualizar pelo app do Deck
+        Conferir(Atualizacoes.DaTag("v0.12.2-beta") == new Version(0, 12, 2) && Atualizacoes.DaTag("gamemodesync-v0.9.0-beta") == new Version(0, 9, 0)
+            && Atualizacoes.DaTag("deck-v1.0") == null, "Atualizar: lê a versão das tags do GitHub");
+        string Rel(string tag, params string[] arqs) => "{\"tag_name\":\"" + tag + "\",\"name\":\"GameModeSync " + tag.TrimStart('v') + "\",\"html_url\":\"h\",\"assets\":[" +
+            string.Join(",", arqs.Select(a => "{\"name\":\"" + a + "\",\"browser_download_url\":\"https://x/" + tag + "/" + a + "\"}")) + "]}";
+        var lista = "[" + string.Join(",", Rel("v0.13.0-beta", "GameModeSync.exe", "SHA256SUMS.txt"), Rel("v0.12.2-beta", "GameModeSync-SteamDeck.tar.gz", "SHA256SUMS.txt"),
+            Rel("v0.12.1-beta", "GameModeSync-SteamDeck.tar.gz", "SHA256SUMS.txt")) + "]";
+        var nova = Atualizacoes.Escolher(lista, new Version(0, 12, 1), "GameModeSync-SteamDeck.tar.gz");
+        Conferir(nova?.Numero == new Version(0, 12, 2) && nova.UrlArquivo.EndsWith("v0.12.2-beta/GameModeSync-SteamDeck.tar.gz"),
+            "Atualizar: acha a versão mais nova que tem o pacote do Deck (pula a que não tem)");
+        Conferir(Atualizacoes.Escolher(lista, new Version(0, 12, 2), "GameModeSync-SteamDeck.tar.gz") == null, "Atualizar: na versão mais nova não oferece nada");
+        var hash = new string('a', 64);
+        Conferir(Atualizacoes.Esperado($"{new string('b', 64)}  GameModeSync.exe\n{hash}  GameModeSync-SteamDeck.tar.gz\n", "GameModeSync-SteamDeck.tar.gz") == hash
+            && Atualizacoes.Esperado("xyz  GameModeSync-SteamDeck.tar.gz", "GameModeSync-SteamDeck.tar.gz") == null, "Atualizar: lê a conferência SHA-256 certa da lista");
+        var pTar = Path.Combine(_raiz, "atualizar"); Directory.CreateDirectory(pTar);
+        File.WriteAllText(Path.Combine(pTar, "GameModeSync"), "programa novo");
+        File.WriteAllText(Path.Combine(pTar, "LEIAME.txt"), "leia");
+        var tgz = Path.Combine(pTar, "deck.tar.gz");
+        Empacotar(tgz, "GameModeSync", new[] { Path.Combine(pTar, "LEIAME.txt"), Path.Combine(pTar, "GameModeSync") });
+        var saida = Path.Combine(pTar, "saida");
+        Conferir(Atualizacoes.ExtrairDoTarGz(tgz, "GameModeSync/GameModeSync", saida) && File.ReadAllText(saida) == "programa novo"
+            && !Atualizacoes.ExtrairDoTarGz(tgz, "GameModeSync/naoexiste", saida + "2"), "Atualizar: tira o programa de dentro do pacote do Deck");
     }
 }

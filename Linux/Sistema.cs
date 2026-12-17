@@ -114,6 +114,55 @@ namespace GameModeSync.Linux
             catch (Exception ex) { return ex.Message; }
         }
 
+        public const string ArquivoDeck = "GameModeSync-SteamDeck.tar.gz";
+
+        /// <summary>
+        /// 0.12.2: ATUALIZAR PELO APP. Baixa o pacote do Deck da versão nova, confere o SHA-256, tira o programa de dentro,
+        /// guarda o atual como ".anterior" e põe o novo no lugar (no Linux dá para trocar o arquivo com ele rodando). Se o
+        /// app está instalado, troca o instalado e roda "--instalar" com ele (o serviço reinicia já na versão nova).
+        /// Depois abre a janela nova ("--reaberto", que espera esta fechar). Devolve o erro (nada foi trocado) ou null.
+        /// </summary>
+        public static async System.Threading.Tasks.Task<string> AtualizarAsync(NovaVersao n)
+        {
+            if (OperatingSystem.IsWindows()) return L.T("Não achei o programa para trocar.");
+            var alvo = Instalado ? Programa : Environment.ProcessPath;
+            if (string.IsNullOrEmpty(alvo) || !File.Exists(alvo)) return L.T("Não achei o programa para trocar.");
+            var temp = Path.Combine(Path.GetDirectoryName(alvo), ".atualizacao");
+            var novo = alvo + ".novo";
+            try
+            {
+                Directory.CreateDirectory(temp);
+                var tgz = Path.Combine(temp, ArquivoDeck);
+                using (var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromMinutes(10) })
+                {
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("GameModeSync-atualizador");
+                    var erro = await Atualizacoes.BaixarConferidoAsync(http, n, ArquivoDeck, tgz);
+                    if (erro != null) return erro;
+                }
+                if (!Atualizacoes.ExtrairDoTarGz(tgz, "GameModeSync/GameModeSync", novo))
+                    return L.T("O pacote da versão nova não tem o programa. Nada foi trocado.");
+                File.SetUnixFileMode(novo, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+                File.Copy(alvo, alvo + ".anterior", true);   // dá para voltar à mão se precisar
+                bool servico = Instalado;
+                if (servico) Rodar("systemctl", "--user stop gamemodesync.service");
+                File.Move(novo, alvo, true);
+                if (servico)
+                {
+                    using var p = Process.Start(new ProcessStartInfo(alvo, "--instalar") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true });
+                    p?.WaitForExit(90000);
+                }
+                Process.Start(new ProcessStartInfo(alvo, "--reaberto") { UseShellExecute = false });
+                return null;
+            }
+            catch (Exception ex)
+            {
+                try { if (File.Exists(novo)) File.Delete(novo); } catch { }
+                if (Instalado) Rodar("systemctl", "--user start gamemodesync.service");
+                return L.F("Não consegui atualizar: {0}. O GameModeSync de agora continua.", ex.Message);
+            }
+            finally { try { Directory.Delete(temp, true); } catch { } }
+        }
+
         /// <summary>O serviço está rodando agora?</summary>
         public static bool ServicoRodando() => !OperatingSystem.IsWindows() && Rodar("systemctl", "--user is-active --quiet gamemodesync.service") == 0;
 

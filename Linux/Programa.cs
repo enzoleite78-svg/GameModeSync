@@ -18,9 +18,12 @@ namespace GameModeSync.Linux
 {
     public static class Programa
     {
-        public const string Versao = "0.12.1 beta";
-        public static readonly Version VersaoNumero = new(0, 12, 1);
+        public const string Versao = "0.12.2 beta";
+        public static readonly Version VersaoNumero = new(0, 12, 2);
         public static Nucleo Nucleo { get; private set; }
+        /// <summary>true = "Sair" de verdade (menu do ícone ou atualização): a janela não se esconde.</summary>
+        public static bool Saindo;
+        static IDisposable _janela;
 
         [STAThread]
         public static int Main(string[] args)
@@ -54,12 +57,29 @@ namespace GameModeSync.Linux
                 return 0;
             }
 
+            // 0.12.2: uma janela só. Se já tem uma aberta (talvez escondida perto do relógio), pede para ela aparecer e sai.
+            // "--reaberto" (depois de atualizar) espera a antiga fechar.
+            if (Environment.GetEnvironmentVariable("GMS_FOTO") == null)
+            {
+                for (int i = 0; _janela == null; i++)
+                {
+                    _janela = Ambiente.DonoPorArquivo(amb.Pasta, "janela.lock");
+                    if (_janela != null) break;
+                    if (!args.Contains("--reaberto") || i >= 40)
+                    {
+                        try { System.IO.File.WriteAllText(System.IO.Path.Combine(amb.Pasta, Janela.ArquivoMostrar), ""); } catch { }
+                        Nucleo.Dispose();
+                        return 0;
+                    }
+                    Thread.Sleep(500);
+                }
+            }
             amb.Registro.Info(L.F("{0} aberto (dados em {1})", "GameModeSync " + Versao, amb.Pasta));
             try
             {
                 return AppBuilder.Configure<AppGms>().UsePlatformDetect().WithInterFont().LogToTrace().StartWithClassicDesktopLifetime(args);
             }
-            finally { Nucleo.Dispose(); }
+            finally { Nucleo.Dispose(); _janela?.Dispose(); }
         }
     }
 }

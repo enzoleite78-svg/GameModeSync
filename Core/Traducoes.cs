@@ -453,6 +453,15 @@ namespace GameModeSync
             A("Não consegui atualizar: {0}. O GameModeSync de agora continua.", "Couldn't update: {0}. The current GameModeSync keeps running.", "No pude actualizar: {0}. El GameModeSync actual sigue funcionando.");
             A("Não consegui mudar o início com o Windows: {0}", "Couldn't change starting with Windows: {0}", "No pude cambiar el inicio con Windows: {0}");
             A("Abrir GameModeSync", "Open GameModeSync", "Abrir GameModeSync");
+            // 0.12.2 (Linux/Deck)
+            A("Instalando…", "Installing…", "Instalando…");
+            A("Erro na janela: {0}", "Window error: {0}", "Error en la ventana: {0}");
+            A("Não achei o programa para trocar.", "Couldn't find the program to replace.", "No encontré el programa para reemplazarlo.");
+            A("O pacote da versão nova não tem o programa. Nada foi trocado.", "The new version's package doesn't contain the program. Nothing was replaced.", "El paquete de la versión nueva no tiene el programa. No se reemplazó nada.");
+            A("Atualizar o GameModeSync de {0} para {1}? Ele baixa do GitHub, confere o arquivo (SHA-256), troca o programa e o serviço e abre de novo. Os seus jogos, saves e o login não mudam.",
+              "Update GameModeSync from {0} to {1}? It downloads from GitHub, checks the file (SHA-256), replaces the program and the service and opens again. Your games, saves and sign-in don't change.",
+              "¿Actualizar GameModeSync de {0} a {1}? Descarga de GitHub, comprueba el archivo (SHA-256), reemplaza el programa y el servicio y se abre de nuevo. Tus juegos, partidas y la sesión no cambian.");
+            A("No Modo Desktop, fechar a janela deixa o GameModeSync perto do relógio", "In Desktop Mode, closing the window keeps GameModeSync next to the clock", "En el Modo Escritorio, cerrar la ventana deja GameModeSync junto al reloj");
             A("Sair", "Exit", "Salir");
             A("(perto do relógio)", "(next to the clock)", "(junto al reloj)");
             A("O GameModeSync continua rodando perto do relógio. Para fechar de vez: clique com o botão direito no ícone e em Sair.", "GameModeSync keeps running next to the clock. To close it completely: right-click the icon and choose Exit.", "GameModeSync sigue funcionando junto al reloj. Para cerrarlo del todo: haz clic derecho en el icono y elige Salir.");
