@@ -40,14 +40,28 @@ Você joga no PC, continua no Steam Deck, passa pelo 3DS... e o save vai junto. 
 - ⚡ **Manda só o que mudou.** Saves grandes não sobem inteiros de novo.
 - 🎮 **Feito para jogar.** Plugin no menu "…" do Steam Deck, notificações no Windows, tema claro e escuro, três idiomas.
 
+## Novidades da 0.10 beta em desenvolvimento
+
+- Em **Configurações → Cópia de tudo**, guarde os saves da nuvem em um ZIP. Inclua as versões marcadas para sempre ou o histórico inteiro. A cópia automática vem desligada. Para recuperar um jogo, feche o emulador e escolha **Voltar de um .zip**.
+- **Espaço usado** mostra quanto cada jogo ocupa e quanto dá para liberar. Confira a previsão antes de limpar. A versão atual e as marcadas para sempre ficam protegidas.
+- No Deck, procure jogos da Steam em bibliotecas internas ou no cartão SD, inclusive com Proton. Com o Decky e **Baixar ao abrir o jogo**, o app tenta baixar antes da partida. O lançamento continua enquanto isso. Se o jogo já abriu, feche-o e sincronize pelo menu.
+- Para usar **Fulldex pela rede**, faça backup no aparelho e desligue a outra sincronização do Fulldex. No Windows, ligue o servidor da rede de casa, ative a opção e copie a configuração exibida para o `cloud.ini`. Guarde a senha em segredo.
+
+<details>
+<summary>Ver cópias e espaço usado no Windows e no app Linux</summary>
+
+<img src="imagens/windows-copias.png" width="46%" alt="Cópias e espaço no Windows"> <img src="imagens/steamdeck-copias.png" width="46%" alt="Cópias e espaço no app Linux">
+
+</details>
+
 ## 🧩 Aparelhos
 
 | Aparelho | Como conversa com o GameModeSync | O que dá para fazer |
 |---|---|---|
 | 🖥️ **PC com Windows** | App `GameModeSync.exe` (portátil, não precisa instalar) | Tudo: jogos, emuladores, versões, conflitos, servidor da rede de casa |
 | 🎮 **Steam Deck / Linux** | App com janela + **serviço que roda também no Modo Jogo** + **plugin do Decky** | Sincroniza sozinho, ao fechar o emulador e pelo menu "…" (Enviar agora / Baixar agora) |
-| 🔺 **Nintendo 3DS** | App **GameModeHub do 3DS** pela rede de casa (saves exportados pelo **Checkpoint**) | O save vai **direto para a nuvem**; o Azahar/Citra do PC e do Deck baixam de lá. Para jogar no 3DS, você traz o mais novo pelo app |
-| 🔴 **Nintendo Switch** | App **GameModeHub do Switch** pela rede de casa | O save vai **direto para a nuvem** ("Saves do Switch"). Para jogar, traz o mais novo e restaura pelo **JKSV** |
+| 🔺 **Nintendo 3DS** | App **GameModeSync do 3DS** pela rede de casa (saves exportados pelo **Checkpoint**) | O save vai **direto para a nuvem**; o Azahar/Citra do PC e do Deck baixam de lá. Para jogar no 3DS, você traz o mais novo pelo app |
+| 🔴 **Nintendo Switch** | App **GameModeSync do Switch** pela rede de casa | O save vai **direto para a nuvem** ("Saves do Switch"). Para jogar, traz o mais novo e restaura pelo **JKSV** |
 | 🕹️ **RetroArch** (Switch, celular, Deck...) | A própria **"Sincronização na nuvem"** do RetroArch (WebDAV) apontando para o GameModeSync | Saves e states vão para a nuvem a cada sincronização do RetroArch |
 | 💾 **Cartão R4** (DS) | microSD no **leitor de cartão do PC** | Os saves vão sozinhos para a nuvem ao colocar o cartão. **Pokémon** vão para o **Pokémon Fulldex**, o resto para o **melonDS** |
 | 📱 Android, RG35XXSP... | *em breve* | — |
@@ -117,18 +131,22 @@ A instalação cria o atalho no menu e um serviço do usuário que deixa o GameM
 <details open>
 <summary><b>🔺 Nintendo 3DS e 🔴 Nintendo Switch</b></summary>
 
-**Baixe o app do aparelho** (os mesmos apps do GameModeHub; também tem botões para baixar dentro do GameModeSync, em Configurações):
+**GameModeSync 3DS 0.8 e Switch 0.2** encontram o PC na rede e indicam se o save mudou aqui, está igual, tem novidade na nuvem ou nunca foi enviado. No Switch, o envio em lote pula os iguais. No 3DS, escolha o backup do Checkpoint. A volta cria uma pasta nova.
+
+<p><img src="imagens/3ds-jogos.jpg" width="31%" alt="Lista do 3DS no Azahar"> <img src="imagens/3ds-envio.jpg" width="31%" alt="Envio no Azahar"> <img src="imagens/3ds-volta.jpg" width="31%" alt="Volta ao Checkpoint no Azahar"></p>
+
+Capturas do 3DS no Azahar com saves fictícios. Os novos nomes de download ficam disponíveis quando a versão for publicada.
 
 | Aparelho | Arquivo | Como instalar |
 |---|---|---|
-| 🔺 3DS (ícone no menu HOME) | [⬇ `GameModeHub-3DS.cia`](https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/GameModeHub-3DS.cia) | Copie para o cartão SD e instale com o **FBI** |
-| 🔺 3DS (Homebrew Launcher) | [⬇ `GameModeHub-3DS.3dsx`](https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/GameModeHub-3DS.3dsx) | Copie para `sdmc:/3ds/` |
-| 🔴 Switch | [⬇ `GameModeHub-Switch.nro`](https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/GameModeHub-Switch.nro) | Copie para `sdmc:/switch/` e abra pelo Homebrew Menu |
+| 🔺 3DS (ícone no menu HOME) | [⬇ `GameModeSync-3DS.cia`](https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/GameModeSync-3DS.cia) | Copie para o cartão SD e instale com o **FBI** |
+| 🔺 3DS (Homebrew Launcher) | [⬇ `GameModeSync-3DS.3dsx`](https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/GameModeSync-3DS.3dsx) | Copie para `sdmc:/3ds/` |
+| 🔴 Switch | [⬇ `GameModeSync-Switch.nro`](https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/GameModeSync-Switch.nro) | Copie para `sdmc:/switch/` e abra pelo Homebrew Menu |
 
 Precisa de um aparelho desbloqueado (homebrew). Os saves do 3DS saem pelo **Checkpoint**; os do Switch voltam pelo **JKSV**.
 
 1. No PC: **Configurações → 3DS, Switch e RetroArch pela rede → Ligar o servidor**.
-2. No aparelho, abra o app **GameModeHub** (do 3DS ou do Switch) e pareie com o **código de 6 números** que aparece no PC.
+2. No aparelho, abra o app **GameModeSync** (do 3DS ou do Switch) e pareie com o **código de 6 números** que aparece no PC.
 3. Mande o save pelo app: ele vai direto para a nuvem. Para jogar no aparelho, traga o mais novo pelo mesmo app.
 </details>
 

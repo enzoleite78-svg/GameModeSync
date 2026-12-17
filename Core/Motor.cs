@@ -28,7 +28,7 @@ using System.Threading.Tasks;
 namespace GameModeSync
 {
     public enum Situacao { EmDia, Enviar, Baixar, Conflito, PastaVazia, SemSave, SemPasta, NaoLigado, Erro, Juntar, Estranho }
-    public enum Escolha { Auto, FicarComEste, FicarComNuvem, GuardarOsDois }
+    public enum Escolha { Auto, AoAbrir, FicarComEste, FicarComNuvem, GuardarOsDois }
 
     public sealed class EstadoJogo
     {
@@ -46,7 +46,7 @@ namespace GameModeSync
 
     public sealed record Resultado(bool Ok, string Mensagem);
 
-    public sealed class Motor
+    public sealed partial class Motor
     {
         public const int VersoesGuardadas = 10;
         public const int BackupsPorJogo = 10;
@@ -496,6 +496,9 @@ namespace GameModeSync
                 var r = await Task.Run(() => Pastas.Olhar(l.Pasta), ct);
                 if (r.Erro != null) return Falha(n, r.Erro);
                 var (sit, det) = Decidir(l, r, n);
+                if (escolha == Escolha.AoAbrir && (sit != Situacao.Baixar || l.Modo == "soEnviar" ||
+                    !Ambiente.Estado.BaixarAoAbrir || !n.Automatico || l.Processos?.Count is null or 0))
+                    return new(false,det);
                 switch (escolha)
                 {
                     case Escolha.FicarComEste:
@@ -850,20 +853,24 @@ namespace GameModeSync
         /// Tira da nuvem os pacotes/zips que NENHUMA versão guardada usa mais. Só os com número até o da versão atual: um
         /// pacote mais novo pode ser de outro aparelho enviando agora (ainda sem o jogo.json gravado).
         /// </summary>
-        async Task LimparPacotesAsync(JogoNuvem n)
+        async Task LimparPacotesAsync(JogoNuvem n, HashSet<string> candidatos = null)
         {
             try
             {
-                var usados = new HashSet<string>(Versoes(n).SelectMany(v => v.Arquivos.Select(a => a.Pacote ?? v.Zip)).Where(x => x != null), StringComparer.OrdinalIgnoreCase);
-                int atual = n.Atual?.Numero ?? 0;
-                foreach (var nome in await Provedor.ListarAsync($"jogos/{n.Id}"))
+                var usados = Pacotes(Versoes(n));
+                var pasta = $"jogos/{n.Id}";
+                var nomes = await Provedor.ListarAsync(pasta);
+                if (nomes.Contains("p"))
+                    nomes.AddRange((await Provedor.ListarAsync(pasta + "/p")).Select(x => "p/" + x));
+                foreach (var nome in nomes.Where(x => !usados.Contains(x) && PacoteRemovivel(x,n) &&
+                    (candidatos?.Contains(x) ?? System.Text.RegularExpressions.Regex.IsMatch(x,@"^(?:p/)?[pv]\d{6}-[^/\\]+\.zip$"))))
                 {
-                    var m = System.Text.RegularExpressions.Regex.Match(nome, @"^[pv](\d{6})-.*\.zip$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                    if (!m.Success || usados.Contains(nome) || int.Parse(m.Groups[1].Value) > atual) continue;
-                    try { await Provedor.ApagarAsync($"jogos/{n.Id}/{nome}"); } catch { }
+                    var atual = await JogoAsync(n.Id);
+                    if (atual == null || Pacotes(Versoes(atual)).Contains(nome)) continue;
+                    await Provedor.ApagarAsync($"{pasta}/{nome}");
                 }
             }
-            catch { }
+            catch (Exception ex) when (candidatos == null) { Reg.Erro(ex.Message); }
         }
 
         /// <summary>
@@ -871,7 +878,7 @@ namespace GameModeSync
         /// pacotes necessários e conferindo tamanho e SHA-256 de cada arquivo. Serve para o formato 1 (zip da versão) e o 2.
         /// Devolve (erro, quantos arquivos, quantos bytes baixados).
         /// </summary>
-        async Task<(string erro, int arquivos, long baixado)> MontarVersaoAsync(JogoNuvem n, Versao v, string destino, ISet<string> pular, CancellationToken ct)
+        internal async Task<(string erro, int arquivos, long baixado)> MontarVersaoAsync(JogoNuvem n, Versao v, string destino, ISet<string> pular, CancellationToken ct)
         {
             Directory.CreateDirectory(destino);
             int qtd = 0; long baixado = 0;
@@ -942,15 +949,23 @@ namespace GameModeSync
 
                 await Task.Run(() =>
                 {
+                    var conferencia = Pastas.Olhar(l.Pasta);
+                    if (conferencia.Erro != null || !Pastas.Iguais(r.Arquivos,conferencia.Arquivos))
+                        throw new IOException(L.T("O save mudou durante o download. Confira antes de continuar."));
                     foreach (var a in v.Arquivos)
                     {
                         if (iguais.Contains(a.Caminho)) continue;
                         var de = Pastas.Dentro(ext, a.Caminho);
                         var para = Pastas.Dentro(l.Pasta, a.Caminho);
                         Directory.CreateDirectory(Path.GetDirectoryName(para));
-                        var tmp = para + ".gms-tmp";
-                        File.Copy(de, tmp, true);
+                        var tmp = para + Guid.NewGuid().ToString("N") + ".gms-tmp";
+                        File.Copy(de, tmp, false);
                         File.SetLastWriteTimeUtc(tmp, File.GetLastWriteTimeUtc(de));
+                        if (EmuladorAberto(l) is string abriu)
+                        {
+                            File.Delete(tmp);
+                            throw new IOException(L.F("Feche o {0} antes: com ele aberto o save seria sobrescrito quando ele fechar.",abriu));
+                        }
                         File.Move(tmp, para, true);
                     }
                 }, ct);
@@ -997,9 +1012,14 @@ namespace GameModeSync
                         var de = Pastas.Dentro(ext, a.Caminho);
                         var para = Pastas.Dentro(l.Pasta, a.Caminho);
                         Directory.CreateDirectory(Path.GetDirectoryName(para));
-                        var tmp = para + ".gms-tmp";
-                        File.Copy(de, tmp, true);
+                        var tmp = para + Guid.NewGuid().ToString("N") + ".gms-tmp";
+                        File.Copy(de, tmp, false);
                         File.SetLastWriteTimeUtc(tmp, File.GetLastWriteTimeUtc(de));
+                        if (EmuladorAberto(l) is string abriu)
+                        {
+                            File.Delete(tmp);
+                            throw new IOException(L.F("Feche o {0} antes: com ele aberto o save seria sobrescrito quando ele fechar.",abriu));
+                        }
                         File.Move(tmp, para, true);
                     }
                 }, ct);
@@ -1172,7 +1192,10 @@ namespace GameModeSync
         /// Volta uma cópia de segurança DESTE aparelho: guarda o save de agora numa cópia nova, põe os arquivos da cópia na
         /// pasta (sem apagar o que só existe aqui) e envia como versão nova para todos.
         /// </summary>
-        public async Task<Resultado> VoltarCopiaAsync(string id, string pastaCopia, CancellationToken ct = default)
+        public Task<Resultado> VoltarCopiaAsync(string id, string pastaCopia, CancellationToken ct = default) =>
+            RestaurarPastaAsync(id,pastaCopia,false,ct);
+
+        internal async Task<Resultado> RestaurarPastaAsync(string id, string pastaCopia, bool zip, CancellationToken ct)
         {
             if (await BloqueioAsync() is { } bloq) return new(false, bloq);
             using var trava = await Task.Run(() => Ambiente.PegarTrava(TimeSpan.FromSeconds(30)));
@@ -1181,6 +1204,7 @@ namespace GameModeSync
             if (l == null) return new(false, L.T("Este jogo não está ligado a uma pasta deste aparelho."));
             var raiz = PastaDeBackups(id);
             var cheia = Path.TrimEndingDirectorySeparator(Path.GetFullPath(pastaCopia ?? ""));
+            if (zip) raiz = Ambiente.PastaTemp;
             if (raiz == null || !cheia.StartsWith(Path.GetFullPath(raiz) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(cheia))
                 return new(false, L.T("Essa cópia não existe mais."));
             var (n, et) = await LerJogoAsync(id);
@@ -1200,14 +1224,25 @@ namespace GameModeSync
                     try
                     {
                     var agora = Pastas.Olhar(l.Pasta);
-                    if (agora.Arquivos.Count > 0) Backup(l, n.Nome, "antes-de-voltar-copia");
+                    if (agora.Erro != null) throw new IOException(agora.Erro);
+                    if (!Pastas.Iguais(ret.Arquivos,Pastas.Olhar(temp).Arquivos)) throw new InvalidDataException("SHA-256");
+                    // atalho/link só DENTRO da pasta do save (a própria pasta pode ser um link, como no EmuDeck)
+                    var raizSave = Path.TrimEndingDirectorySeparator(Path.GetFullPath(l.Pasta));
+                    foreach (var a in ret.Arquivos)
+                    {
+                        var alvo = Pastas.Dentro(l.Pasta,a.Caminho);
+                        for (var d = new FileInfo(alvo).Directory; d != null && d.FullName.Length > raizSave.Length; d = d.Parent)
+                            if (d.Exists && d.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new IOException(L.T("Caminho inválido."));
+                    }
+                    if (agora.Arquivos.Count > 0) Backup(l, n.Nome, zip ? "antes-de-voltar-zip" : "antes-de-voltar-copia");
+                    if (EmuladorAberto(l) is string abertoAgora) throw new IOException(L.F("Feche o {0} antes: com ele aberto o save seria sobrescrito quando ele fechar.",abertoAgora));
                     foreach (var a in ret.Arquivos)
                     {
                         var de = Pastas.Dentro(temp, a.Caminho);
                         var para = Pastas.Dentro(l.Pasta, a.Caminho);
                         Directory.CreateDirectory(Path.GetDirectoryName(para));
-                        var tmp = para + ".gms-tmp";
-                        File.Copy(de, tmp, true);
+                        var tmp = para + Guid.NewGuid().ToString("N") + ".gms-tmp";
+                        File.Copy(de, tmp, false);
                         File.Move(tmp, para, true);
                     }
                     }
@@ -1215,7 +1250,7 @@ namespace GameModeSync
                 }, ct);
             }
             catch (Exception ex) { return Falha(n, L.F("Erro: {0}", ex.Message)); }
-            var e = await EnviarAsync(l, n, et, true, ct, "copia-local");
+            var e = await EnviarAsync(l, n, et, true, ct, zip ? "voltou-zip" : "copia-local");
             return e.Ok ? new(true, L.T("A cópia voltou para este aparelho e foi enviada como versão nova para todos os aparelhos.")) : e;
         }
 
@@ -1223,6 +1258,8 @@ namespace GameModeSync
         public async Task<int> CicloAutomaticoAsync(CancellationToken ct = default)
         {
             if (await BloqueioAsync() != null) return 0;   // app desatualizado: o automático espera (a tela avisa)
+            try { await Exportador.AutomaticoAsync(this, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Reg.Erro(L.F("Automático: {0}", ex.Message)); }
             if (!Ambiente.Estado.AutomaticoLigado) return 0;
             int feitos = 0;
             foreach (var l in Ambiente.Estado.Jogos.ToList())

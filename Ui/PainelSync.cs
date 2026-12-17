@@ -1,4 +1,4 @@
-﻿// ======================================================================================================
+// ======================================================================================================
 //  ARQUIVO: GameModeSync/Ui/PainelSync.cs
 //  A TELA INTEIRA do GameModeSync, em abas: JOGOS (cada jogo com o selo de situação: ✔ sincronizado, ⟳ sincronizando,
 //  ⬆⬇ vai enviar/baixar, ✋ manual, ⚠ conflito, ✖ não sincronizou, ○ não está neste aparelho), APARELHOS, ATIVIDADE e
@@ -245,6 +245,147 @@ namespace GameModeSync.Ui
             }
         }
 
+        UIElement CopiasZip()
+        {
+            var p = new StackPanel();
+            var e = Ambiente.Estado;
+            p.Children.Add(Estilo.Txt(L.T("Cópia de tudo (.zip)"), 16, null, true));
+            var modo = new ComboBox { ItemsSource = new[] { L.T("Só a atual"), L.T("Atual e para sempre"), L.T("Todas as versões") }, SelectedIndex = (int)e.ExportarVersoes, Width = 210 };
+            var barra = new ProgressBar { Height = 6, Maximum = 1, Foreground = Estilo.Destaque, Margin = new Thickness(0,6,0,6) };
+            var info = Estilo.Txt("");
+            void Ultima() => info.Text = e.ExportarUltimo == null ? "" : L.F("Última cópia: {0} • {1} • {2}", e.ExportarUltimoUtc?.ToLocalTime(), Pastas.Tamanho(e.ExportarBytes), e.ExportarUltimo);
+            Ultima();
+            System.Threading.CancellationTokenSource cancel = null;
+            var rel = Estilo.Txt("");
+            TextBlock Rotulo(string texto)
+            {
+                var t = Estilo.Txt(texto,13,Estilo.Fraco);
+                t.VerticalAlignment = VerticalAlignment.Center;
+                return t;
+            }
+            var jogos = new StackPanel();
+            modo.VerticalAlignment = VerticalAlignment.Center;
+            modo.Margin = new Thickness(0,6,12,6);
+            modo.Foreground = Brushes.Black;
+            p.Children.Add(Estilo.Linha(modo, Estilo.Botao(L.T("Guardar tudo num .zip…"), async () =>
+            {
+                if (cancel != null) return;
+                try
+                {
+                    var dlg = new Microsoft.Win32.SaveFileDialog { FileName = Exportador.Nome, Filter = "ZIP|*.zip" };
+                    if (dlg.ShowDialog(Dono) != true) return;
+                    var caminho = dlg.FileName;
+                    cancel = new();
+                    var prog = new Progress<(int feito,int total,string jogo)>(x => { barra.Maximum = Math.Max(1,x.total); barra.Value = x.feito; });
+                    var motor = Motor;
+                    var op = new OpcoesExportar((VersoesZip)modo.SelectedIndex);
+                    var resultado = await Task.Run(() => Exportador.ExportarAsync(motor,caminho,op,prog,cancel.Token));
+                    Ultima();
+                    rel.Text = resultado.Relatorio(e.ExportarBytes);
+                }
+                catch (Exception ex) { rel.Text = ex.Message; }
+                finally { cancel?.Dispose(); cancel = null; }
+            }, true), Estilo.Botao(L.T("Cancelar"), () => cancel?.Cancel())));
+            p.Children.Add(barra);
+            p.Children.Add(info);
+            p.Children.Add(rel);
+            p.Children.Add(Estilo.Linha(Estilo.Botao(L.T("Voltar de um .zip…"), async () =>
+            {
+                jogos.Children.Clear();
+                try
+                {
+                    var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "ZIP|*.zip" };
+                    if (dlg.ShowDialog(Dono) != true) return;
+                    var caminho = dlg.FileName;
+                    var motor = Motor;
+                    var plano = await Task.Run(() => Importador.Conferir(caminho));
+                    rel.Text = plano.Relatorio(new FileInfo(caminho).Length);
+                    foreach (var j in plano.Jogos.Where(j => j.Erro == null))
+                    foreach (var v in j.Versoes)
+                    {
+                        var nome = $"{j.Nome} • v{v.Numero} • {v.QuandoUtc.ToLocalTime():g}";
+                        var pergunta = motor.Ambiente.Jogo(j.Id) != null ? L.T("Fazer backup, restaurar aqui e enviar como versão nova?") : L.T("Restaurar na nuvem, criando o jogo se necessário?");
+                        jogos.Children.Add(Estilo.Linha(Estilo.Botao(nome, async () =>
+                        {
+                            if (MessageBox.Show(Dono,pergunta,nome,MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+                            try { rel.Text = (await Task.Run(() => Importador.VoltarAsync(motor,caminho,j,v.Numero))).Mensagem; }
+                            catch (Exception ex) { rel.Text = ex.Message; }
+                        })));
+                    }
+                }
+                catch (Exception ex) { rel.Text = ex.Message; }
+            })));
+            p.Children.Add(jogos);
+            var auto = new CheckBox { Content = Estilo.Txt(L.T("Cópia automática"),13), IsChecked = e.ExportarAuto, Margin = new Thickness(0,6,18,6), VerticalAlignment = VerticalAlignment.Center };
+            var pasta = Estilo.Campo(e.ExportarPasta ?? "");
+            pasta.Width = 290; pasta.Margin = new Thickness(8,4,16,4);
+            var dias = Estilo.Campo(e.ExportarCadaDias.ToString());
+            dias.Width = 60; dias.Margin = new Thickness(8,4,16,4);
+            var guardar = Estilo.Campo(e.ExportarGuardar.ToString());
+            guardar.Width = 60; guardar.Margin = new Thickness(8,4,16,4);
+            p.Children.Add(Estilo.Linha(auto, Rotulo(L.T("Pasta de destino")), pasta));
+            p.Children.Add(Estilo.Linha(Rotulo(L.T("Intervalo em dias")), dias, Rotulo(L.T("Cópias a manter")), guardar, Estilo.Botao(L.T("Salvar"), () =>
+            {
+                try
+                {
+                    if (!int.TryParse(dias.Text,out var d) || d < 1 || d > 3650 || !int.TryParse(guardar.Text,out var g) || g < 1)
+                        throw new ArgumentException(L.T("Confira o intervalo e a quantidade de cópias."));
+                    var dir = Pastas.Limpar(pasta.Text);
+                    if (auto.IsChecked == true) Exportador.Destino(Motor, Path.Combine(dir, Exportador.Nome));
+                    Ambiente.Mudar(s => { s.ExportarAuto = auto.IsChecked == true; s.ExportarVersoes = (VersoesZip)modo.SelectedIndex;
+                        s.ExportarPasta = dir; s.ExportarCadaDias = d; s.ExportarGuardar = g; });
+                    rel.Text = "✓";
+                }
+                catch (Exception ex) { rel.Text = ex.Message; }
+            })));
+            return p;
+        }
+
+        UIElement Espaco(string id = null)
+        {
+            var p = new StackPanel();
+            var lista = new StackPanel();
+            var titulo = Estilo.Txt(L.T("Espaço usado"),16,null,true);
+            titulo.Margin = new Thickness(0,8,16,4);
+            async Task Ler(bool atualizar)
+            {
+                try
+                {
+                    var motor = Motor;
+                    if (motor == null) return;
+                    var total = await Task.Run(async () => id == null ? await motor.EspacoTotalAsync(atualizar)
+                        : new EspacoTotal([await motor.EspacoDoJogoAsync(id)],null));
+                    lista.Children.Clear();
+                    titulo.Text = L.T("Espaço usado") + " • " + Pastas.Tamanho(total.Total) +
+                        (total.Livre is long livre ? " • " + L.F("{0} livres",Pastas.Tamanho(livre)) : "");
+                    foreach (var j in total.Jogos)
+                    {
+                        var nome = Estilo.Txt(j.Nome + "  •  " + Pastas.Tamanho(j.Nuvem),14,null,true);
+                        nome.Margin = new Thickness(0,12,0,3);
+                        lista.Children.Add(nome);
+                        lista.Children.Add(Estilo.Txt(j.Resumo,12,Estilo.Fraco));
+                        lista.Children.Add(new ProgressBar { Height = 6, Maximum = Math.Max(1,total.Total), Value = j.Nuvem, Foreground = Estilo.Destaque, Margin = new Thickness(0,5,0,4) });
+                        if (j.Remover.Length > 0) lista.Children.Add(Estilo.Linha(Estilo.Botao(L.T("Limpar versões antigas…"),async () =>
+                        {
+                            try
+                            {
+                                var msg = L.F("Remover versões {0} e liberar {1} em pacotes? Não dá para desfazer.",string.Join(", ",j.Remover),Pastas.Tamanho(j.Liberar));
+                                if (MessageBox.Show(Dono,msg,j.Nome,MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                                await motor.LimparAntigasAsync(j);
+                                await Ler(true);
+                            }
+                            catch (Exception ex) { titulo.Text = ex.Message; }
+                        })));
+                    }
+                }
+                catch (Exception ex) { titulo.Text = ex.Message; }
+            }
+            p.Children.Add(Estilo.Linha(titulo,Estilo.Botao(L.T("Atualizar"),() => _ = Ler(true))));
+            p.Children.Add(lista);
+            _ = Ler(false);
+            return p;
+        }
+
         UIElement PaginaConfiguracoes()
         {
             var p = new StackPanel();
@@ -321,6 +462,7 @@ namespace GameModeSync.Ui
                 p.Children.Add(Estilo.Caixa(ini));
             }
 
+            if (Motor != null) { p.Children.Add(Estilo.Caixa(CopiasZip())); p.Children.Add(Estilo.Caixa(Espaco())); }
             // ---- 3DS pela rede ----
             p.Children.Add(Estilo.Caixa(CartaoRede()));
             p.Children.Add(Estilo.Caixa(CartaoR4()));
@@ -494,7 +636,7 @@ namespace GameModeSync.Ui
             if (_dono != null && Ambiente.Estado.AutomaticoLigado && !_cicloRodando)
                 try { chegou = await Motor.MudouNaNuvemAsync(); } catch { }
             if (chegou) Ambiente.Registro.Info(L.T("Chegou save novo de outro aparelho: sincronizando agora."));
-            if (_dono != null && Ambiente.Estado.AutomaticoLigado && (DateTime.Now >= _proximoCiclo || chegou) && !_cicloRodando)
+            if (_dono != null && (Ambiente.Estado.AutomaticoLigado || Ambiente.Estado.ExportarAuto) && (DateTime.Now >= _proximoCiclo || chegou) && !_cicloRodando)
             {
                 _cicloRodando = true; AtualizarTextoAuto();
                 _proximoCiclo = DateTime.Now.AddMinutes(Math.Max(1, Ambiente.Estado.MinutosAutomatico));
@@ -634,6 +776,7 @@ namespace GameModeSync.Ui
                     : p.Caminho.StartsWith("/switch/") ? _ponteSwitch.Responder(p)
                     : Task.FromResult<Servidor.Resposta>(null), Ponte3ds.Uploads.Concat(PonteSwitch.Uploads));
                 _servidor.Propria = _ponteRA;
+                _servidor.Fulldex = new PonteFulldex(Ambiente,() => Motor);
                 if (_ponteRA.Pendentes > 0) _ = _ponteRA.MandarAgora();
                 _servidor.AoParear += nome => Dispatcher.BeginInvoke(() =>
                 {
@@ -653,15 +796,15 @@ namespace GameModeSync.Ui
             var c = new StackPanel();
             var e = Ambiente.Estado;
             c.Children.Add(Estilo.Txt(L.T("3DS, Switch e RetroArch pela rede (Wi-Fi de casa)"), 15, Estilo.Texto, true));
-            c.Children.Add(Estilo.Txt(L.T("O app GameModeHub do 3DS manda o save que você exportou no Checkpoint DIRETO para a nuvem; o Azahar/Citra dos PCs baixa de lá. Para jogar no 3DS, você puxa o save mais novo pelo próprio app do 3DS."), 12, Estilo.Fraco));
-            c.Children.Add(Estilo.Txt(L.T("O app GameModeHub do Switch manda o save do jogo DIRETO para a nuvem (jogo \"Saves do Switch\"). Para jogar no Switch, você traz o save mais novo pelo app do Switch e restaura pelo JKSV."), 12, Estilo.Fraco));
+            c.Children.Add(Estilo.Txt(L.T("O app GameModeSync do 3DS manda o save que você exportou no Checkpoint DIRETO para a nuvem; o Azahar/Citra dos PCs baixa de lá. Para jogar no 3DS, você puxa o save mais novo pelo próprio app do 3DS."), 12, Estilo.Fraco));
+            c.Children.Add(Estilo.Txt(L.T("O app GameModeSync do Switch manda o save do jogo DIRETO para a nuvem (jogo \"Saves do Switch\"). Para jogar no Switch, você traz o save mais novo pelo app do Switch e restaura pelo JKSV."), 12, Estilo.Fraco));
             // os apps dos aparelhos (os mesmos do GameModeHub), na página de lançamentos do GameModeSync
             const string baixar = "https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/";
             c.Children.Add(Estilo.Txt(L.T("Baixar o app do aparelho (copie para o cartão de memória dele):"), 12, Estilo.Fraco));
             c.Children.Add(Estilo.Linha(
-                Estilo.Botao(L.T("App do 3DS (.cia, FBI)"), () => AbrirSite(baixar + "GameModeHub-3DS.cia")),
-                Estilo.Botao(L.T("App do 3DS (.3dsx)"), () => AbrirSite(baixar + "GameModeHub-3DS.3dsx")),
-                Estilo.Botao(L.T("App do Switch (.nro)"), () => AbrirSite(baixar + "GameModeHub-Switch.nro"))));
+                Estilo.Botao(L.T("App do 3DS (.cia, FBI)"), () => AbrirSite(baixar + "GameModeSync-3DS.cia")),
+                Estilo.Botao(L.T("App do 3DS (.3dsx)"), () => AbrirSite(baixar + "GameModeSync-3DS.3dsx")),
+                Estilo.Botao(L.T("App do Switch (.nro)"), () => AbrirSite(baixar + "GameModeSync-Switch.nro"))));
             var liga = Estilo.Marcar(L.T("Ligar o servidor da rede de casa (para o 3DS conversar com o GameModeSync)"), e.ServidorLigado);
             AoMudar(liga, v => { Ambiente.Mudar(s => s.ServidorLigado = v); LigarServidor(); AbrirAba(Aba.Configuracoes); });
             c.Children.Add(liga);
@@ -684,6 +827,24 @@ namespace GameModeSync.Ui
             c.Children.Add(Estilo.Txt(id == null ? "⚠ " + Ponte3ds.SemJogo : L.F("Os saves do 3DS vão para o jogo \"{0}\" da nuvem.", nomeJogo), 12, id == null ? Estilo.Amarelo : Estilo.Fraco));
             // RetroArch (Sincronização na nuvem do próprio RetroArch, por WebDAV)
             c.Children.Add(CartaoRetroArch());
+            var fulldex = Estilo.Marcar(L.T("Fulldex pela rede"),e.FulldexLigado);
+            c.Children.Add(fulldex);
+            AoMudar(fulldex,ativo =>
+            {
+                if (ativo && MessageBox.Show(Dono,L.T("Antes de ligar, faça backup dos saves no Switch ou celular e desligue a nuvem própria do Fulldex. Já fez isso?"),
+                    "FullDex",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)
+                { fulldex.IsChecked=false; return; }
+                Ambiente.Mudar(s => s.FulldexLigado=ativo);
+                AbrirAba(Aba.Configuracoes);
+            });
+            if (e.FulldexLigado && _servidor?.Fulldex is PonteFulldex ponte)
+            {
+                var ip=Servidor.Enderecos().FirstOrDefault() ?? "?";
+                var ini=$"provider=webdav\nwebdav_url=http://{ip}:{_servidor.Porta}/fulldex/\nwebdav_user={PonteFulldex.Usuario}\nwebdav_password={ponte.Senha}";
+                c.Children.Add(Estilo.Txt(L.T("Só na rede de casa. No Switch ou celular, feche o Fulldex, copie estas opções para settings/cloud.ini e reabra o jogo. No PC, mantenha a nuvem do Fulldex desligada."),12,Estilo.Fraco));
+                c.Children.Add(Estilo.Txt(ini));
+                c.Children.Add(Estilo.Linha(Estilo.Botao(L.T("Copiar opções do Fulldex"),() => Clipboard.SetText(ini))));
+            }
             // porta
             var porta = Estilo.Campo(e.ServidorPorta.ToString()); porta.Width = 90; porta.Margin = new Thickness(0, 0, 8, 6);
             c.Children.Add(Estilo.Txt(L.T("Porta (troque só se der erro):"), 12, Estilo.Fraco));
@@ -1440,6 +1601,7 @@ namespace GameModeSync.Ui
                 var selo = Estilo.Selo(ic, cor, st, gira); DockPanel.SetDock(selo, Dock.Right); cab.Children.Add(selo);
                 cab.Children.Add(Estilo.Txt(j.Nome, 20, Estilo.Texto, true));
                 corpo.Children.Add(cab);
+                corpo.Children.Add(Estilo.Caixa(Espaco(j.Id)));
                 var est = new StackPanel();
                 est.Children.Add(Estilo.Txt(L.T("Estado da sincronização"), 15, Estilo.Texto, true));
                 est.Children.Add(Estilo.Txt(Motor.FalhaDe(j.Id) is { } f && j.Situacao is Situacao.Enviar or Situacao.Baixar ? f : j.Detalhe, 13, Estilo.Texto));

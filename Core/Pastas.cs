@@ -92,6 +92,7 @@ namespace GameModeSync
             int lidos, primeiro = -1; long pos = 0; bool branco = true;
             while ((lidos = s.Read(buf, 0, buf.Length)) > 0)
             {
+                if (lidos > tamanho - pos) throw new InvalidDataException();
                 sha.AppendData(buf, 0, lidos);
                 copiarPara?.Write(buf, 0, lidos);
                 if (branco)
@@ -105,6 +106,7 @@ namespace GameModeSync
                 }
                 pos += lidos;
             }
+            if (pos != tamanho) throw new InvalidDataException();
             return (Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant(), branco);
         }
 

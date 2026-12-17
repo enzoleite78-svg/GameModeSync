@@ -101,6 +101,7 @@ namespace GameModeSync
 
     public sealed class Pareado
     {
+        public Dictionary<string,UltimoConsole> Envios { get; set; } = new();
         public string Nome { get; set; }
         public string Token { get; set; }
         public DateTime QuandoUtc { get; set; }
@@ -125,6 +126,15 @@ namespace GameModeSync
     // ---------------- o que fica só neste aparelho ----------------
     public sealed class EstadoLocal
     {
+        public bool BaixarAoAbrir { get; set; } = true;
+        public bool ExportarAuto { get; set; }
+        public string ExportarPasta { get; set; }
+        public int ExportarCadaDias { get; set; } = 7;
+        public int ExportarGuardar { get; set; } = 3;
+        public DateTime? ExportarUltimoUtc { get; set; }
+        public string ExportarUltimo { get; set; }
+        public long ExportarBytes { get; set; }
+        public VersoesZip ExportarVersoes { get; set; }
         public int Formato { get; set; } = 1;
         public string Aparelho { get; set; }
         public string NomeAparelho { get; set; }
@@ -161,6 +171,9 @@ namespace GameModeSync
         /// <summary>Jogo "Saves do Switch" da nuvem (criado sozinho na primeira vez).</summary>
         public string PonteSwitchJogo { get; set; }
         /// <summary>0.8: o RetroArch (Sincronização na nuvem, WebDAV) conversa com o GameModeSync. Usuário "retroarch" + esta senha.</summary>
+        public bool FulldexLigado { get; set; }
+        public string FulldexSenha { get; set; }
+        public string FulldexJogo { get; set; }
         public bool RetroArchLigado { get; set; }
         public string RetroArchSenha { get; set; }
         /// <summary>Jogos da nuvem que fazem o papel das pastas saves/ e states/ do RetroArch. null = acha ou cria sozinho.</summary>
@@ -181,6 +194,7 @@ namespace GameModeSync
 
     public sealed class JogoLocal
     {
+        public int? SteamId { get; set; }
         public string Id { get; set; }
         public string Pasta { get; set; }
         /// <summary>Programas que, abertos, impedem trocar o save (ex.: "Cemu", "azahar"). Sem ".exe".</summary>

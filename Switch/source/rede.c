@@ -1,8 +1,8 @@
 // =====================================================================================================================
 //  ARQUIVO: rede.c
-//  HTTP/1.1 com Content-Length, do jeito que o servidor do PC fala (GameModeHub-Desktop/Server/ControlServer.cs).
+//  HTTP/1.1 com Content-Length, do jeito que o servidor do PC fala (GameModeSync/Core/Servidor.cs).
 //  A conexao fica aberta entre um pedido e outro: saves com centenas de arquivos pequenos ficam muito mais rapidos.
-//  O PC avisa "estou aqui" por UDP na porta 5051 a cada 2,5 s (Server/Beacon.cs): GMH_SERVER|ip|porta|nome|mac.
+//  O PC avisa "estou aqui" por UDP na porta 5051 a cada 2,5 s (Core/Servidor.cs): GMH_SERVER|ip|porta|nome|mac.
 // =====================================================================================================================
 #define _GNU_SOURCE      // strcasestr
 #include "rede.h"
@@ -55,7 +55,7 @@ static int tenta(Pedido *p, int reusada) {
     char cab[5000];
     u64 corpo = p->envia ? p->tam : p->texto ? strlen(p->texto) : 0;
     int n = snprintf(cab, sizeof cab, "%s %s HTTP/1.1\r\nHost: %s:%s\r\nX-GMH-Token: %s\r\nContent-Type: %s\r\nContent-Length: %llu\r\n\r\n",
-                     p->metodo, p->caminho, g_ip, g_porta, g_token, p->texto ? "application/x-www-form-urlencoded" : "application/octet-stream", (unsigned long long)corpo);
+                     p->metodo, p->caminho, g_ip, g_porta, !strcmp(p->caminho,"/ping") ? "" : g_token, p->texto ? "application/x-www-form-urlencoded" : "application/octet-stream", (unsigned long long)corpo);
     if (n >= (int)sizeof cab) return 0;
     if (!manda(cab, (size_t)n)) return reusada ? -2 : 0;
     if (p->texto && !manda(p->texto, strlen(p->texto))) return 0;
@@ -120,6 +120,19 @@ int http(Pedido *p) {
     return 0;
 }
 
+char pcs[16][96], enderecos[16][80];
+static char ips[16][64], portas[16][8];
+void usa_pc(int i) {
+    rede_solta();
+    strcpy(g_ip, ips[i]); strcpy(g_porta, portas[i]); snprintf(g_pc, sizeof g_pc, "%.63s", pcs[i]);
+}
+int servidor_certo(void) {
+    rede_solta();
+    Pedido p = { .metodo = "GET", .caminho = "/ping", .espera_ms = 2000 };
+    int ok = http(&p) == 200 && p.resp && strstr(p.resp, "\"app\":\"GameModeSync\"");
+    free(p.resp); rede_solta(); return ok;
+}
+
 int procura_pc(int segundos, const char *nome, int (*andou)(void)) {
     int u = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (u < 0) return 0;
@@ -127,7 +140,7 @@ int procura_pc(int segundos, const char *nome, int (*andou)(void)) {
     struct sockaddr_in a = { 0 }; a.sin_family = AF_INET; a.sin_port = htons(5051); a.sin_addr.s_addr = htonl(INADDR_ANY);
     if (bind(u, (struct sockaddr *)&a, sizeof a) < 0) { close(u); return 0; }
     int achou = 0;
-    for (int t = 0; t < segundos * 10 && !achou; t++) {
+    for (int t = 0; t < segundos * 10 && achou < 16; t++) {
         if (andou && !andou()) break;
         if (!pronto(u, POLLIN, 100)) continue;
         char m[400]; struct sockaddr_in de; socklen_t nd = sizeof de;
@@ -142,9 +155,16 @@ int procura_pc(int segundos, const char *nome, int (*andou)(void)) {
         if (d >> 24 != 10 && d >> 20 != 0xAC1 && d >> 16 != 0xC0A8 && d >> 16 != 0xA9FE) continue;
         char real[64] = ""; inet_ntop(AF_INET, &de.sin_addr, real, sizeof real);
         snprintf(g_ip, sizeof g_ip, "%s", real[0] ? real : ip); snprintf(g_porta, sizeof g_porta, "%s", porta); snprintf(g_pc, sizeof g_pc, "%s", pc);
-        achou = 1;
+        int repetido = 0;
+        for (int i=0; i<achou; i++) if (!strcmp(ips[i],g_ip) && !strcmp(portas[i],porta)) repetido = 1;
+        if (repetido || !servidor_certo()) continue;
+        strcpy(ips[achou],g_ip); strcpy(portas[achou],porta); strcpy(pcs[achou],pc);
+        snprintf(enderecos[achou],80,"%s:%s",g_ip,porta);
+        achou++;
+        if (nome && *nome) break;
     }
     close(u);
+    if (achou) usa_pc(0);
     return achou;
 }
 

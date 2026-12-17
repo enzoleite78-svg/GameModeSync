@@ -37,14 +37,14 @@ include $(DEVKITPRO)/libnx/switch_rules
 #   of a homebrew executable (.nro). This is intended to be used for sysmodules.
 #   NACP building is skipped as well.
 #---------------------------------------------------------------------------------
-TARGET		:=	GameModeHub-Switch
+TARGET		:=	GameModeSync-Switch
 BUILD		:=	build
 SOURCES		:=	source
 DATA		:=	data
 INCLUDES	:=	include
-APP_TITLE	:=	GameModeHub Switch
+APP_TITLE	:=	GameModeSync Switch
 APP_AUTHOR	:=	e_Almeida25
-APP_VERSION	:=	0.1
+APP_VERSION	:=	0.2
 #ROMFS	:=	romfs
 
 #---------------------------------------------------------------------------------

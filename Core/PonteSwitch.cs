@@ -81,6 +81,7 @@ namespace GameModeSync
                 var id = await JogoId(m);
                 switch (p.Caminho)
                 {
+                    case "/switch/estado" when p.Metodo == "GET": return await EstadoConsole.Ler(m,id,p,false);
                     case "/switch/jogos": return await Jogos(m, id);
                     case "/switch/versoes": return await VersoesTexto(m, id, p.Q("id"));
                     case "/switch/arquivos": return await Arquivos(m, id, p.Q("id"), p.Q("v"));
@@ -88,7 +89,7 @@ namespace GameModeSync
                     case "/switch/comecar": return Comecar(p.Q("id"), p.Q("jogo"), p.Q("usuario"), int.TryParse(p.Q("n"), out var n) ? n : 0, long.TryParse(p.Q("bytes"), out var b) ? b : 0);
                     case "/switch/pasta": return CriarPasta(p.Q("id"), p.Q("nome"));
                     case "/switch/enviar": return ReceberArquivo(p);
-                    case "/switch/confirmar": return await Confirmar(m, id, p.Q("id"));
+                    case "/switch/confirmar": return await Confirmar(m, id, p.Q("id"),p);
                     case "/switch/aplicar": return Txt(true, "guardado\t" + L.T("Não há emulador aqui: o save está na nuvem."));
                     default: return null;
                 }
@@ -172,7 +173,7 @@ namespace GameModeSync
             }
         }
 
-        async Task<Servidor.Resposta> Confirmar(Motor m, string id, string chave)
+        async Task<Servidor.Resposta> Confirmar(Motor m, string id, string chave,Servidor.Pedido p)
         {
             Envio envio;
             string st;
@@ -189,6 +190,7 @@ namespace GameModeSync
             var usuario = PastaDoUsuario(envio.Usuario);
             var (erro, versao) = await m.SubstituirNaNuvemAsync(id, $"{chave}/{usuario}", st, L.F("Nintendo Switch ({0})", usuario), "switch");
             if (erro != null) return Txt(false, erro);
+            EstadoConsole.Registrar(m,p,$"{chave}/{usuario}",st);
             lock (_trava) { _envios.Remove(chave); try { Directory.Delete(st, true); } catch { } }
             var nome = envio.Jogo.Length > 0 ? envio.Jogo : chave;
             GuardarNome(chave, nome);

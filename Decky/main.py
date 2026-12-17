@@ -9,6 +9,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+import urllib.parse
 
 import decky
 
@@ -48,6 +49,13 @@ def _id(texto):
 
 
 class Plugin:
+    async def abrindo(self, appid, nome, exe):
+        query = urllib.parse.urlencode({"appid": _id(appid), "nome": nome[:160], "exe": exe[:1024]}, quote_via=urllib.parse.quote)
+        return await _chamar("POST", "/api/abrindo?" + query)
+
+    async def baixar_ao_abrir(self, ativo):
+        return await _chamar("POST", "/api/baixar-ao-abrir?ativo=" + ("1" if ativo else "0"))
+
     async def estado(self):
         return await _chamar("GET", "/api/estado")
 

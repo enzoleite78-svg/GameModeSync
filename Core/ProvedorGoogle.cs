@@ -95,6 +95,26 @@ namespace GameModeSync
             await (await resp.Content.ReadAsStreamAsync(ct)).CopyToAsync(para, ct);
         }
 
+        public async Task<long?> LivreAsync(CancellationToken ct = default)
+        {
+            try
+            {
+                using var doc = await Json(() => new HttpRequestMessage(HttpMethod.Get,Api + "/about?fields=storageQuota"),ct);
+                var quota = doc.RootElement.GetProperty("storageQuota");
+                if (long.TryParse(quota.GetProperty("limit").GetString(),out var limite) &&
+                    long.TryParse(quota.GetProperty("usage").GetString(),out var uso)) return Math.Max(0,limite-uso);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { }
+            return null;
+        }
+
+        public async Task<List<(string Nome,long Bytes)>> ListarComTamanhoAsync(string pasta, CancellationToken ct = default)
+        {
+            var id = await PastaAsync(pasta,false,ct);
+            if (id == null) return new();
+            return (await FilhosAsync(id,null,ct)).Where(x => x.Tipo != TipoPasta).Select(x => (x.Nome,x.Bytes)).ToList();
+        }
+
         public async Task<List<string>> ListarAsync(string pasta, CancellationToken ct = default)
         {
             var id = await PastaAsync(pasta, false, ct);
@@ -121,7 +141,7 @@ namespace GameModeSync
         }
 
         // =============================== pastas e arquivos ===============================
-        sealed record Item(string Id, string Nome, string Tipo, string Md5);
+        sealed record Item(string Id, string Nome, string Tipo, string Md5, long Bytes = 0);
 
         static (string pasta, string nome) Separar(string caminho)
         {
@@ -204,13 +224,14 @@ namespace GameModeSync
             do
             {
                 var url = $"{Api}/files?q={Uri.EscapeDataString(q)}&orderBy=createdTime&pageSize=1000&spaces=drive" +
-                          "&fields=" + Uri.EscapeDataString("nextPageToken,files(id,name,mimeType,md5Checksum)") +
+                          "&fields=" + Uri.EscapeDataString("nextPageToken,files(id,name,mimeType,md5Checksum,size)") +
                           (pagina != null ? "&pageToken=" + Uri.EscapeDataString(pagina) : "");
                 using var d = await Json(() => new HttpRequestMessage(HttpMethod.Get, url), ct);
                 foreach (var f in d.RootElement.GetProperty("files").EnumerateArray())
                     r.Add(new Item(f.GetProperty("id").GetString(), f.GetProperty("name").GetString(),
                         f.TryGetProperty("mimeType", out var t) ? t.GetString() : null,
-                        f.TryGetProperty("md5Checksum", out var m) ? m.GetString() : null));
+                        f.TryGetProperty("md5Checksum", out var m) ? m.GetString() : null,
+                        f.TryGetProperty("size", out var sz) && long.TryParse(sz.GetString(), out var bytes) ? bytes : 0));
                 pagina = d.RootElement.TryGetProperty("nextPageToken", out var p) ? p.GetString() : null;
             } while (pagina != null);
             return r;

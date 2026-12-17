@@ -1,4 +1,4 @@
-# Como gerar o GameModeHub-3DS.cia (instalar na tela inicial do 3DS)
+# Como gerar o GameModeSync-3DS.cia (instalar na tela inicial do 3DS)
 
 O `.cia` instala o programa como um app com ícone no menu HOME, sem precisar abrir pelo Homebrew Launcher.
 O programa é o mesmo do `.3dsx`; só muda o "embrulho".
@@ -14,10 +14,10 @@ O programa é o mesmo do `.3dsx`; só muda o "embrulho".
 
 ## Passos (PowerShell; ajuste os caminhos)
 ```
-make                                     # gera GameModeHub-3DS.elf e .smdh (devkitPro)
+make                                     # gera GameModeSync-3DS.elf e .smdh (devkitPro)
 bannertool makebanner -i cia\banner.png -a cia\silencio.wav -o banner.bnr
-bannertool makesmdh -s "GameModeHub 3DS" -l "Saves do 3DS para o PC (GameModeHub)" -p "e_Almeida25" -i icon.png -o icon.icn
-makerom -f cia -o GameModeHub-3DS.cia -elf GameModeHub-3DS.elf -rsf cia\app.rsf -icon icon.icn -banner banner.bnr -exefslogo -target t
+bannertool makesmdh -s "GameModeSync 3DS" -l "Saves do 3DS para o PC (GameModeSync)" -p "e_Almeida25" -i icon.png -o icon.icn
+makerom -f cia -o GameModeSync-3DS.cia -elf GameModeSync-3DS.elf -rsf cia\app.rsf -icon icon.icn -banner banner.bnr -exefslogo -target t
 ```
 
 ## Instalar no 3DS
@@ -27,5 +27,5 @@ Para remover: FBI → Titles → o app → *Delete Title*.
 ## Avisos
 - Testado só no emulador Azahar (instala, aparece com o ícone e abre). **Não foi testado num 3DS de verdade.**
   O emulador ignora as permissões do `app.rsf`; no aparelho, se o app fechar sozinho ao abrir, o problema provavelmente está nelas.
-- Ao rodar como app instalado, as pastas e o `config.txt` (`sdmc:/3ds/GameModeHub3DS/`) são os mesmos do `.3dsx`.
+- Ao rodar como app instalado, as pastas e o `config.txt` (`sdmc:/3ds/GameModeSync3DS/`) são os mesmos do `.3dsx`.
 - Instalar e remover um `.cia` não mexe nos seus jogos nem nos saves; mas só instale arquivos que você mesmo gerou ou baixou da release oficial.

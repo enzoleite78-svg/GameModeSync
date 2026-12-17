@@ -65,6 +65,64 @@ namespace GameModeSync
             ["shadps4"] = ("shadPS4 (PS4)", new[] { "shadps4" }), ["supermodel"] = ("Supermodel", new[] { "supermodel" }),
         };
 
+        public static bool Corresponde(JogoLocal jogo,string appid,string nome,string exe)
+        {
+            if (jogo.SteamId is int id) return id.ToString() == appid;
+            var tokens = System.Text.RegularExpressions.Regex.Split(string.IsNullOrWhiteSpace(exe) ? nome : exe,@"[^\w-]+")
+                .Where(x => x.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var proc in jogo.Processos ?? new())
+            {
+                var p = proc.EndsWith(".exe",StringComparison.OrdinalIgnoreCase) ? proc[..^4] : proc;
+                if (tokens.Contains(p) || EmuDeck.Any(x => tokens.Contains(x.Key) && x.Value.procs.Contains(p,StringComparer.OrdinalIgnoreCase))) return true;
+            }
+            return false;
+        }
+
+        public static List<Achado> JogosSteam(string dados)
+        {
+            var casa = Casa();
+            var raiz = new Raizes { Usuario = casa, NomeUsuario = Path.GetFileName(casa), Steam = Path.Combine(casa,".local/share/Steam") };
+            var instalados = Detector.SteamInstalados(raiz).Select(x => x.id).ToHashSet();
+            var bibliotecas = Detector.Bibliotecas(raiz);
+            var achados = new List<Achado>();
+            var vistas = new HashSet<string>();
+            var banco = Ludusavi.ArquivoExistente(dados);
+            if (banco == null) return achados;
+            foreach (var j in Ludusavi.Ler(banco))
+            {
+                if (j.SteamId is int id && !instalados.Contains(id)) continue;
+                void ProcurarPadrao(string padrao,Raizes r,List<string> procs)
+                {
+                    if (padrao.Contains("..") || padrao.Contains("steamapps/common",StringComparison.OrdinalIgnoreCase)) return;
+                    foreach (var pasta in Detector.PastasDe(padrao,r,j.SteamId))
+                    {
+                        if (Path.GetFileName(pasta) is ".local" or "share" or ".config" or "Steam" or "steamapps" or "common" or "compatdata" or ".var") continue;
+                        if (!vistas.Add(pasta)) continue;
+                        var dir = new DirectoryInfo(pasta);
+                        while (dir != null && dir.FullName != r.Usuario && !dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) dir = dir.Parent;
+                        if (dir == null || dir.FullName != r.Usuario) continue;
+                        var ret = Pastas.Olhar(pasta);
+                        if (!ret.TemSave) continue;
+                        achados.Add(new Achado { Tipo = "Steam", Nome = j.Nome, Pasta = pasta, SteamId = j.SteamId,
+                            SteamCloud = j.SteamCloud || j.SteamId is int app && Detector.SteamCloudNaPasta(raiz,app),
+                            Processos = procs.Distinct().ToList(), Retrato = ret });
+                    }
+                }
+                foreach (var p in j.SavesLinux)
+                    ProcurarPadrao(p.Replace("<xdgData>","<home>/.local/share").Replace("<xdgConfig>","<home>/.config"),raiz,j.ExecutaveisLinux);
+                if (j.SteamId == null) continue;
+                foreach (var b in bibliotecas)
+                {
+                    var home = Path.GetFullPath(Path.Combine(b,$"steamapps/compatdata/{j.SteamId}/pfx/drive_c/users/steamuser"));
+                    if (!Directory.Exists(home)) continue;
+                    var proton = new Raizes { Usuario = home, NomeUsuario = "steamuser", AppData = Path.Combine(home,"AppData","Roaming"),
+                        LocalAppData = Path.Combine(home,"AppData","Local"), Documentos = Path.Combine(home,"Documents") };
+                    foreach (var p in j.Saves) ProcurarPadrao(p,proton,j.Exes);
+                }
+            }
+            return achados;
+        }
+
         public static string Casa()
         {
             var t = Environment.GetEnvironmentVariable("GMS_HOME_TESTE");

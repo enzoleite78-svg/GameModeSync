@@ -130,7 +130,8 @@ namespace GameModeSync.Linux
             topo.Children.Add(_auto);
             topo.Children.Add(E.Linha(
                 E.B("⟳ " + L.T("Sincronizar tudo"), () => _ = SincronizarTudo(), true),
-                E.B("+ " + L.T("Adicionar jogo"), () => _ = Adicionar())));
+                E.B("+ " + L.T("Adicionar jogo"), () => _ = Adicionar()),
+                E.B(L.T("Procurar jogos neste Deck"), () => _ = ProcurarDeck())));
             _abas.Items.Clear();
             _abas.Items.Add(new TabItem { Header = L.T("Jogos"), Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = _jogos } } });
             _abas.Items.Add(new TabItem { Header = L.T("Atividade"), Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaAtividade() } } });
@@ -283,6 +284,46 @@ namespace GameModeSync.Linux
         }
 
         /// <summary>Adicionar um jogo novo a partir de uma pasta deste aparelho.</summary>
+        async Task ProcurarDeck()
+        {
+            if (M == null) { _abas.SelectedIndex = 2; return; }
+            try
+            {
+                using var http = new System.Net.Http.HttpClient();
+                var banco = await Ludusavi.BaixarAsync(Amb.Pasta,http);
+                var achados = await Task.Run(() => DetectorLinux.JogosSteam(Amb.Pasta));
+                var nuvem = await M.JogosDaNuvemAsync();
+                var p = new StackPanel { Spacing = 6 };
+                var w = Dialogo(L.T("Procurar jogos neste Deck"),p,760);
+                p.Children.Add(E.T("Ludusavi Manifest • mtkennerly (MIT) • " + Ludusavi.Pagina,12,E.Fraco));
+                if (banco.erro != null) p.Children.Add(E.T(banco.erro));
+                foreach (var a in achados.Where(a => !Amb.Estado.Jogos.Any(l => l.Pasta == a.Pasta)))
+                {
+                    var par = nuvem.FirstOrDefault(n => n.Nome.Equals(a.Nome,StringComparison.OrdinalIgnoreCase));
+                    if (par != null && Amb.Jogo(par.Id) != null) continue;
+                    p.Children.Add(E.T(a.Nome + " — " + a.Pasta));
+                    if (a.SteamCloud) p.Children.Add(E.T(L.T("Desligue o Steam Cloud antes de sincronizar."),13,E.Cor("amarelo")));
+                    p.Children.Add(E.Linha(E.B(par == null ? L.T("Adicionar jogo") : L.T("Ligar ao da nuvem"),async () =>
+                    {
+                        w.Close();
+                        if (!await Perguntar(a.Nome,L.T("Fez backup e desligou outros sincronizadores desta pasta?"))) return;
+                        try
+                        {
+                            var (id,erro) = par == null ? await M.CriarJogoAsync(a.Nome,a.Pasta,a.Processos) :
+                                (par.Id,await M.LigarAsync(par.Id,a.Pasta,a.Processos));
+                            if (erro != null) { await Avisar(a.Nome,erro); return; }
+                            Amb.Mudar(s => s.Jogos.Single(l => l.Id == id).SteamId = a.SteamId);
+                            await Atualizar();
+                        }
+                        catch (Exception ex) { await Avisar(a.Nome,ex.Message); }
+                    })));
+                }
+                if (p.Children.Count == 1) p.Children.Add(E.T(L.T("Nenhum save novo encontrado.")));
+                await w.ShowDialog(this);
+            }
+            catch (Exception ex) { await Avisar("GameModeSync",ex.Message); }
+        }
+
         async Task Adicionar()
         {
             if (M == null) { _abas.SelectedIndex = 2; return; }
@@ -321,6 +362,7 @@ namespace GameModeSync.Linux
             var p = new StackPanel { Spacing = 4 };
             p.Children.Add(E.T(L.F("Versões de \"{0}\" na nuvem", j.Nome), 16, null, true));
             Window w = null;
+            p.Children.Add(Espaco(j.Id));
             foreach (var v in new[] { n.Atual }.Concat(n.Anteriores ?? new()).Where(x => x != null))
             {
                 var linha = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
@@ -353,6 +395,145 @@ namespace GameModeSync.Linux
         }
 
         // =============================== CONFIGURAÇÕES ===============================
+        Control CopiasZip()
+        {
+            var p = new StackPanel();
+            var e = Amb.Estado;
+            p.Children.Add(E.T(L.T("Cópia de tudo (.zip)"), 16, null, true));
+            var modo = new ComboBox { ItemsSource = new[] { L.T("Só a atual"), L.T("Atual e para sempre"), L.T("Todas as versões") }, SelectedIndex = (int)e.ExportarVersoes, Width = 210 };
+            var barra = new ProgressBar { Height = 6, Maximum = 1, Foreground = E.Destaque, Margin = new Thickness(0,6,0,6) };
+            var info = E.T("");
+            void Ultima() => info.Text = e.ExportarUltimo == null ? "" : L.F("Última cópia: {0} • {1} • {2}", e.ExportarUltimoUtc?.ToLocalTime(), Pastas.Tamanho(e.ExportarBytes), e.ExportarUltimo);
+            Ultima();
+            System.Threading.CancellationTokenSource cancel = null;
+            var rel = E.T("");
+            TextBlock Rotulo(string texto)
+            {
+                var t = E.T(texto,13,E.Fraco);
+                t.VerticalAlignment = VerticalAlignment.Center;
+                return t;
+            }
+            var jogos = new StackPanel();
+            modo.VerticalAlignment = VerticalAlignment.Center;
+            modo.Margin = new Thickness(0,6,12,6);
+
+            p.Children.Add(E.Linha(modo, E.B(L.T("Guardar tudo num .zip…"), async () =>
+            {
+                if (cancel != null) return;
+                try
+                {
+                    var caminho = (await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "GameModeSync", SuggestedFileName = Exportador.Nome, DefaultExtension = "zip" }))?.TryGetLocalPath();
+                    if (caminho == null) return;
+                    cancel = new();
+                    var prog = new Progress<(int feito,int total,string jogo)>(x => { barra.Maximum = Math.Max(1,x.total); barra.Value = x.feito; });
+                    var motor = M;
+                    var op = new OpcoesExportar((VersoesZip)modo.SelectedIndex);
+                    var resultado = await Task.Run(() => Exportador.ExportarAsync(motor,caminho,op,prog,cancel.Token));
+                    Ultima();
+                    rel.Text = resultado.Relatorio(e.ExportarBytes);
+                }
+                catch (Exception ex) { rel.Text = ex.Message; }
+                finally { cancel?.Dispose(); cancel = null; }
+            }, true), E.B(L.T("Cancelar"), () => cancel?.Cancel())));
+            p.Children.Add(barra);
+            p.Children.Add(info);
+            p.Children.Add(rel);
+            p.Children.Add(E.Linha(E.B(L.T("Voltar de um .zip…"), async () =>
+            {
+                jogos.Children.Clear();
+                try
+                {
+                    var caminho = (await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "GameModeSync" })).FirstOrDefault()?.TryGetLocalPath();
+                    if (caminho == null) return;
+                    var motor = M;
+                    var plano = await Task.Run(() => Importador.Conferir(caminho));
+                    rel.Text = plano.Relatorio(new FileInfo(caminho).Length);
+                    foreach (var j in plano.Jogos.Where(j => j.Erro == null))
+                    foreach (var v in j.Versoes)
+                    {
+                        var nome = $"{j.Nome} • v{v.Numero} • {v.QuandoUtc.ToLocalTime():g}";
+                        var pergunta = motor.Ambiente.Jogo(j.Id) != null ? L.T("Fazer backup, restaurar aqui e enviar como versão nova?") : L.T("Restaurar na nuvem, criando o jogo se necessário?");
+                        jogos.Children.Add(E.Linha(E.B(nome, async () =>
+                        {
+                            if (!await Perguntar(nome,pergunta)) return;
+                            try { rel.Text = (await Task.Run(() => Importador.VoltarAsync(motor,caminho,j,v.Numero))).Mensagem; }
+                            catch (Exception ex) { rel.Text = ex.Message; }
+                        })));
+                    }
+                }
+                catch (Exception ex) { rel.Text = ex.Message; }
+            })));
+            p.Children.Add(jogos);
+            var auto = new CheckBox { Content = E.T(L.T("Cópia automática"),13), IsChecked = e.ExportarAuto, Margin = new Thickness(0,6,18,6), VerticalAlignment = VerticalAlignment.Center };
+            var pasta = new TextBox { Text = e.ExportarPasta ?? "" };
+            pasta.Width = 290; pasta.Margin = new Thickness(8,4,16,4);
+            var dias = new TextBox { Text = e.ExportarCadaDias.ToString() };
+            dias.Width = 72; dias.Margin = new Thickness(8,4,16,4);
+            var guardar = new TextBox { Text = e.ExportarGuardar.ToString() };
+            guardar.Width = 72; guardar.Margin = new Thickness(8,4,16,4);
+            p.Children.Add(E.Linha(auto, Rotulo(L.T("Pasta de destino")), pasta));
+            p.Children.Add(E.Linha(Rotulo(L.T("Intervalo em dias")), dias, Rotulo(L.T("Cópias a manter")), guardar, E.B(L.T("Salvar"), () =>
+            {
+                try
+                {
+                    if (!int.TryParse(dias.Text,out var d) || d < 1 || d > 3650 || !int.TryParse(guardar.Text,out var g) || g < 1)
+                        throw new ArgumentException(L.T("Confira o intervalo e a quantidade de cópias."));
+                    var dir = Pastas.Limpar(pasta.Text);
+                    if (auto.IsChecked == true) Exportador.Destino(M, Path.Combine(dir, Exportador.Nome));
+                    Amb.Mudar(s => { s.ExportarAuto = auto.IsChecked == true; s.ExportarVersoes = (VersoesZip)modo.SelectedIndex;
+                        s.ExportarPasta = dir; s.ExportarCadaDias = d; s.ExportarGuardar = g; });
+                    rel.Text = "✓";
+                }
+                catch (Exception ex) { rel.Text = ex.Message; }
+            })));
+            return p;
+        }
+
+        Control Espaco(string id = null)
+        {
+            var p = new StackPanel();
+            var lista = new StackPanel();
+            var titulo = E.T(L.T("Espaço usado"),16,null,true);
+            titulo.Margin = new Thickness(0,8,16,4);
+            async Task Ler(bool atualizar)
+            {
+                try
+                {
+                    var motor = M;
+                    if (motor == null) return;
+                    var total = await Task.Run(async () => id == null ? await motor.EspacoTotalAsync(atualizar)
+                        : new EspacoTotal([await motor.EspacoDoJogoAsync(id)],null));
+                    lista.Children.Clear();
+                    titulo.Text = L.T("Espaço usado") + " • " + Pastas.Tamanho(total.Total) +
+                        (total.Livre is long livre ? " • " + L.F("{0} livres",Pastas.Tamanho(livre)) : "");
+                    foreach (var j in total.Jogos)
+                    {
+                        var nome = E.T(j.Nome + "  •  " + Pastas.Tamanho(j.Nuvem),14,null,true);
+                        nome.Margin = new Thickness(0,12,0,3);
+                        lista.Children.Add(nome);
+                        lista.Children.Add(E.T(j.Resumo,12,E.Fraco));
+                        lista.Children.Add(new ProgressBar { Height = 6, Maximum = Math.Max(1,total.Total), Value = j.Nuvem, Foreground = E.Destaque, Margin = new Thickness(0,5,0,4) });
+                        if (j.Remover.Length > 0) lista.Children.Add(E.Linha(E.B(L.T("Limpar versões antigas…"),async () =>
+                        {
+                            try
+                            {
+                                var msg = L.F("Remover versões {0} e liberar {1} em pacotes? Não dá para desfazer.",string.Join(", ",j.Remover),Pastas.Tamanho(j.Liberar));
+                                if (!await Perguntar(j.Nome,msg)) return;
+                                await motor.LimparAntigasAsync(j);
+                                await Ler(true);
+                            }
+                            catch (Exception ex) { titulo.Text = ex.Message; }
+                        })));
+                    }
+                }
+                catch (Exception ex) { titulo.Text = ex.Message; }
+            }
+            p.Children.Add(E.Linha(titulo,E.B(L.T("Atualizar"),() => _ = Ler(true))));
+            p.Children.Add(lista);
+            _ = Ler(false);
+            return p;
+        }
+
         Control AbaConfig()
         {
             var tudo = new StackPanel();
@@ -397,9 +578,13 @@ namespace GameModeSync.Linux
             fechar.IsCheckedChanged += (_, _) => Amb.Mudar(s => s.SincronizarAoFechar = fechar.IsChecked == true);
             var min = new TextBox { Text = est.MinutosAutomatico.ToString(), Width = 80 };
             c3.Children.Add(auto); c3.Children.Add(fechar);
+            var abrir = new CheckBox { Content = L.T("Baixar ao abrir o jogo"), IsChecked = est.BaixarAoAbrir };
+            abrir.IsCheckedChanged += (_,_) => Amb.Mudar(s => s.BaixarAoAbrir = abrir.IsChecked == true);
+            c3.Children.Add(abrir);
             c3.Children.Add(E.T(L.T("De quantos em quantos minutos:"), 13, E.Fraco));
             c3.Children.Add(E.Linha(min, E.B(L.T("Salvar"), () => { if (int.TryParse(min.Text, out var m) && m >= 1 && m <= 240) { Amb.Mudar(s => s.MinutosAutomatico = m); AtualizarTopo(); } })));
             tudo.Children.Add(E.Cx(c3));
+            if (M != null) { tudo.Children.Add(E.Cx(CopiasZip())); tudo.Children.Add(E.Cx(Espaco())); }
 
             // instalar no Deck
             var c4 = new StackPanel { Spacing = 4 };
@@ -522,6 +707,13 @@ namespace GameModeSync.Linux
                 var tam = new PixelSize((int)Bounds.Width, (int)Bounds.Height);
                 using var rtb = new RenderTargetBitmap(tam);
                 rtb.Render(this);
+                if (i == 2 && _abas.Items[i] is TabItem { Content: ScrollViewer { Content: Control painel } })
+                {
+                    var tamanho = new PixelSize((int)Math.Ceiling(painel.Bounds.Width),(int)Math.Ceiling(painel.Bounds.Height));
+                    using var inteira = new RenderTargetBitmap(tamanho);
+                    inteira.Render(painel);
+                    inteira.Save(Path.Combine(pasta,$"linux-{L.Atual}-config.png"));
+                }
                 rtb.Save(Path.Combine(pasta, $"linux-{L.Atual}-{(E.Claro ? "claro" : "escuro")}-{i}.png"));
             }
             Close();

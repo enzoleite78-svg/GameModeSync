@@ -53,7 +53,8 @@ namespace GameModeSync
 
         /// <summary>Opcional: quem atende Prefixo (ex.: "/retroarch") com o login dele.</summary>
         public IRotaPropria Propria { get; set; }
-        bool EhPropria(Pedido p) => Propria is { } r && (p.Caminho == r.Prefixo || p.Caminho.StartsWith(r.Prefixo + "/"));
+        public IRotaPropria Fulldex { get; set; }
+        IRotaPropria Rota(Pedido p) => new[] { Propria,Fulldex }.FirstOrDefault(r => r != null && (p.Caminho == r.Prefixo || p.Caminho.StartsWith(r.Prefixo + "/")));
 
         static string Frase(int s) => s switch
         {
@@ -244,11 +245,12 @@ namespace GameModeSync
             long tam = p.Cabecalhos.TryGetValue("Content-Length", out var cl) && long.TryParse(cl, out var v) ? v : 0;
             if (p.Cabecalhos.TryGetValue("Transfer-Encoding", out var te) && te.Contains("chunked", StringComparison.OrdinalIgnoreCase)) return null;
             if (tam <= 0) return p;
-            bool propria = EhPropria(p);
+            var rota = Rota(p);
+            bool propria = rota != null;
             if (_uploads.Contains(p.Caminho) || propria)
             {
                 if (tam > 300L * 1024 * 1024) return null;
-                if (propria ? !Propria.Autorizado(p) : !TokenValido(p)) { p.CorpoRecusado = true; return p; }   // responde 401 sem ler o corpo
+                if (propria ? !rota.Autorizado(p) : !TokenValido(p)) { p.CorpoRecusado = true; return p; }   // responde 401 sem ler o corpo
                 if (p.Cabecalhos.TryGetValue("Expect", out var expect) && expect.Contains("100-continue", StringComparison.OrdinalIgnoreCase))
                     await ns.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 100 Continue\r\n\r\n"), ct);
                 Directory.CreateDirectory(_amb.PastaTemp);
@@ -311,9 +313,9 @@ namespace GameModeSync
             if (p.Cabecalhos.ContainsKey("Origin")) return Erro(L.T("origem bloqueada"), 403);
             if (p.Caminho == "/ping") return Json(new { ok = true, app = "GameModeSync", pc = Environment.MachineName, porta = Porta });
             if (p.Caminho == "/pair") return Parear(p);
-            if (EhPropria(p))
+            if (Rota(p) is { } rota)
             {
-                try { return await Propria.Responder(p); }
+                try { return await rota.Responder(p); }
                 catch (Exception ex) { _amb.Registro.Erro(L.F("Rede: {0}", ex.Message)); return Erro(ex.Message, 500); }
             }
             if (p.CorpoRecusado) return Erro(L.T("não autorizado: pareie de novo"), 401);

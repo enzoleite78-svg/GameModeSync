@@ -11,9 +11,11 @@ import { useEffect, useState } from "react";
 import { FaSync } from "react-icons/fa";
 
 type Jogo = { id: string; nome: string; situacao: string; cor: string; texto: string; detalhe?: string; ultimo?: string };
-type Estado = { ok: boolean; erro?: string; versao?: string; aparelho?: string; nuvem?: string; automatico?: boolean; rodando?: boolean; proximo?: number; jogos?: Jogo[] };
+type Estado = { baixarAoAbrir?: boolean; ok: boolean; erro?: string; versao?: string; aparelho?: string; nuvem?: string; automatico?: boolean; rodando?: boolean; proximo?: number; jogos?: Jogo[] };
 type Resposta = { ok: boolean; mensagem?: string; erro?: string };
 
+const abrindo = callable<[string,string,string], { ok: boolean; baixados?: string[]; avisos?: string[] }>("abrindo");
+const configurar = callable<[boolean], Resposta>("baixar_ao_abrir");
 const lerEstado = callable<[], Estado>("estado");
 const sincronizar = callable<[string], Resposta>("sincronizar");
 const pendentes = callable<[string], Resposta>("pendentes");
@@ -24,6 +26,7 @@ const baixar = callable<[string], Resposta>("baixar");
 const idioma = (navigator.language || "pt").slice(0, 2);
 const TXT: Record<string, Record<string, string>> = {
   pt: {
+    abrir: "Baixar ao abrir o jogo", recebido: "Save novo baixado",
     desligado: "O GameModeSync não está rodando neste Deck. No Modo Desktop, abra o app GameModeSync → Configurações → Steam Deck → Instalar.",
     semToken: "Abra o app GameModeSync uma vez no Modo Desktop e clique em Instalar (Configurações → Steam Deck).",
     token: "A senha do plugin mudou. Reinicie o Deck ou o serviço do GameModeSync.",
@@ -35,6 +38,7 @@ const TXT: Record<string, Record<string, string>> = {
     continuar: "Continuar", cancelar: "Cancelar", feito: "Pronto", problema: "Não deu certo",
   },
   en: {
+    abrir: "Download on launch", recebido: "New save downloaded",
     desligado: "GameModeSync isn't running on this Deck. In Desktop Mode, open the GameModeSync app → Settings → Steam Deck → Install.",
     semToken: "Open the GameModeSync app once in Desktop Mode and click Install (Settings → Steam Deck).",
     token: "The plugin password changed. Restart the Deck or the GameModeSync service.",
@@ -46,6 +50,7 @@ const TXT: Record<string, Record<string, string>> = {
     continuar: "Continue", cancelar: "Cancel", feito: "Done", problema: "It didn't work",
   },
   es: {
+    abrir: "Descargar al abrir el juego", recebido: "Partida nueva descargada",
     desligado: "GameModeSync no está funcionando en este Deck. En el Modo Escritorio, abre la app GameModeSync → Configuración → Steam Deck → Instalar.",
     semToken: "Abre la app GameModeSync una vez en el Modo Escritorio y haz clic en Instalar (Configuración → Steam Deck).",
     token: "La contraseña del plugin cambió. Reinicia el Deck o el servicio de GameModeSync.",
@@ -92,6 +97,7 @@ function Conteudo() {
     <>
       <PanelSection title="GameModeSync">
         <PanelSectionRow><Field label={estado?.aparelho ?? "…"} description={estado?.nuvem ?? ""} /></PanelSectionRow>
+        <PanelSectionRow><ButtonItem layout="below" disabled={ocupado || estado?.baixarAoAbrir === undefined} onClick={() => fazer(() => configurar(!estado?.baixarAoAbrir))}>{estado?.baixarAoAbrir ? "✓ " : "○ "}{t("abrir")}</ButtonItem></PanelSectionRow>
         <PanelSectionRow><Field label={t("automatico")} description={auto} /></PanelSectionRow>
         <PanelSectionRow><ButtonItem layout="below" disabled={ocupado} onClick={() => fazer(() => pendentes("enviar"))}>⬆ {t("enviar")}</ButtonItem></PanelSectionRow>
         <PanelSectionRow><ButtonItem layout="below" disabled={ocupado} onClick={() => fazer(() => pendentes("baixar"))}>⬇ {t("baixar")}</ButtonItem></PanelSectionRow>
@@ -126,10 +132,23 @@ function Conteudo() {
   );
 }
 
-export default definePlugin(() => ({
+export default definePlugin(() => {
+  const registro = window.SteamClient?.Apps?.RegisterForGameActionStart?.((_acao, appid, tipo) => {
+    // a Steam manda "LaunchApp" ao apertar Jogar (outros valores: desinstalar, atualizar...)
+    if (!/^(launch(app)?|run|play)$/i.test(tipo)) return;
+    const app = window.appStore?.GetAppOverviewByAppID(Number(appid));
+    const d = window.appDetailsStore?.GetAppDetails(Number(appid));
+    const exe = [d?.strShortcutExe, d?.strShortcutLaunchOptions, d?.strLaunchOptions].filter(Boolean).join(" ");
+    void abrindo(String(appid), app?.display_name ?? "", exe).then(r => {
+      if (r.baixados?.length) avisar({ ok: true, mensagem: t("recebido") + " • " + r.baixados.join(", ") });
+      for (const mensagem of r.avisos ?? []) avisar({ ok: false, mensagem });
+    }).catch(() => avisar({ ok: false, mensagem: t("desligado") }));
+  });
+  return ({
   name: "GameModeSync",
   titleView: <div className={staticClasses.Title}>GameModeSync</div>,
   content: <Conteudo />,
   icon: <FaSync />,
-  onDismount() {},
-}));
+  onDismount() { registro?.unregister(); },
+  });
+});

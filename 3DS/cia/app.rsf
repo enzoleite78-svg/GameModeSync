@@ -1,8 +1,8 @@
-# Descritor do .cia do GameModeHub 3DS (lido pelo makerom). Faz o programa virar um "app" instalavel, com icone no menu HOME.
+# Descritor do .cia do GameModeSync 3DS (lido pelo makerom). Faz o programa virar um "app" instalavel, com icone no menu HOME.
 # As permissoes abaixo sao as que o programa usa: cartao SD (backups do Checkpoint), rede Wi-Fi (falar com o PC),
 # lista de titulos instalados e leitura do icone dos jogos (AM/FS), idioma do sistema (CFG).
 BasicInfo:
-  Title                   : "GameModeHub 3DS"
+  Title                   : "GameModeSync 3DS"
   CompanyCode             : "00"
   ProductCode             : "CTR-P-GMH3"
   ContentType             : Application

@@ -39,6 +39,7 @@ namespace GameModeSync
         Task EnviarArquivoAsync(string caminho, string arquivoLocal, CancellationToken ct = default);
         Task BaixarArquivoAsync(string caminho, string destinoLocal, CancellationToken ct = default);
         /// <summary>Nomes (sem caminho) do que existe dentro de uma pasta da nuvem. Vazio se a pasta não existe.</summary>
+        Task<List<(string Nome,long Bytes)>> ListarComTamanhoAsync(string pasta, CancellationToken ct = default);
         Task<List<string>> ListarAsync(string pasta, CancellationToken ct = default);
         Task ApagarAsync(string caminho, CancellationToken ct = default);
         /// <summary>Manda uma pasta inteira para a LIXEIRA da nuvem (nunca apaga de vez). Não existe = não faz nada.</summary>
@@ -105,6 +106,19 @@ namespace GameModeSync
             await using var de = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             await using var para = new FileStream(destinoLocal, FileMode.Create, FileAccess.Write);
             await de.CopyToAsync(para, ct);
+        }
+
+        public Task<List<(string Nome,long Bytes)>> ListarComTamanhoAsync(string pasta, CancellationToken ct = default)
+        {
+            var dir = string.IsNullOrEmpty(pasta) ? _raiz : Local(pasta);
+            var itens = new List<(string,long)>();
+            if (Directory.Exists(dir))
+                foreach (var f in new DirectoryInfo(dir).EnumerateFiles())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!f.Name.EndsWith(".gms-tmp") && !f.Name.EndsWith(".gms-trava")) itens.Add((f.Name,f.Length));
+                }
+            return Task.FromResult(itens);
         }
 
         public Task<List<string>> ListarAsync(string pasta, CancellationToken ct = default)

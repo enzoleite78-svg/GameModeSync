@@ -31,13 +31,13 @@ include $(DEVKITARM)/3ds_rules
 #     - icon.png
 #     - <libctru folder>/default_icon.png
 #---------------------------------------------------------------------------------
-TARGET		:=	GameModeHub-3DS
+TARGET		:=	GameModeSync-3DS
 BUILD		:=	build
 SOURCES		:=	source
 DATA		:=	data
 INCLUDES	:=	include
-APP_TITLE		:=	GameModeHub 3DS
-APP_DESCRIPTION	:=	Saves do 3DS para o PC (GameModeHub)
+APP_TITLE		:=	GameModeSync 3DS
+APP_DESCRIPTION	:=	Saves do 3DS para o PC (GameModeSync)
 APP_AUTHOR		:=	e_Almeida25
 GRAPHICS	:=	gfx
 GFXBUILD	:=	$(BUILD)

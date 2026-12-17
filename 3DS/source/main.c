@@ -1,17 +1,17 @@
 // =====================================================================================================================
-//  GameModeHub 3DS  (versao 0.7)
+//  GameModeSync 3DS  (versao 0.8)
 // ---------------------------------------------------------------------------------------------------------------------
 //  O QUE E
 //    Programa "homebrew" (.3dsx) para o Nintendo 3DS. Leva os backups de save do Checkpoint para o PC (onde o app
-//    GameModeHub os coloca no emulador Azahar/Lime3DS/Citra) e traz de volta, pela rede Wi-Fi local.
+//    GameModeSync os guarda na nuvem) e traz de volta, pela rede Wi-Fi local.
 //    NAO mexe no save do jogo: so le/escreve nas pastas de backup do Checkpoint (sdmc:/3ds/Checkpoint/saves).
 //
-//  COMO FALA COM O PC  (servidor: GameModeHub-Desktop/Server/ControlServer.cs, regras: Services/Saves3dsService.cs)
+//  COMO FALA COM O PC  (servidor: Core/Servidor.cs e Core/Ponte3ds.cs, GET /3ds/estado opcional)
 //    POST /pair?...  corpo "code=123456&nome=Nintendo 3DS"  -> devolve {"token":"..."} (pareamento, 1 vez)
 //    GET  /3ds/jogos                  -> lista de jogos do emulador com seus arquivos (caminhos relativos "sub/arq")
 //    GET  /3ds/baixar?id=&nome=       -> bytes de um arquivo do save do emulador
 //    POST /3ds/enviar?id=&nome=&jogo= -> manda um arquivo (corpo = bytes); "limpar=1" no primeiro zera a area temporaria
-//    POST /3ds/confirmar?id=          -> o PC troca o save do emulador (guardando o antigo em backup)
+//    POST /3ds/confirmar?id=          -> nova versao na nuvem
 //    Todas (menos /pair) levam o cabecalho X-GMH-Token com o token guardado no config.
 //
 //  ARQUIVOS NO CARTAO SD
@@ -30,40 +30,14 @@
 //      (parametro "jogo") e convertido para ASCII por so_ascii().
 //    * Compilar: devkitPro (pacote 3ds-dev) -> `make` com DEVKITPRO=/opt/devkitpro DEVKITARM=/opt/devkitpro/devkitARM.
 // =====================================================================================================================
-#define _GNU_SOURCE
-#include <strings.h>
-#include <3ds.h>
-#include <citro2d.h>
-#include <arpa/inet.h>
-#include <dirent.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <malloc.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <ctype.h>
-#include <stdarg.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/socket.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
-#define VERSAO "0.7"
+#include "gms.h"
+#include "idiomas.h"
+#define VERSAO "0.8"
 #define DIR_APP "sdmc:/3ds/GameModeHub3DS"
 #define ARQ_CFG DIR_APP "/config.txt"
 #define DIR_ICONES DIR_APP "/icones"
 #define DIR_CHECKPOINT "sdmc:/3ds/Checkpoint/saves"
-#define MAX_ITENS 256           // pastas (jogos ou backups) listadas
-#define MAX_NOME 128            // nome de uma pasta do Checkpoint
-#define MAX_ARQ (16 * 1024 * 1024)
-#define MAX_ARQS 128            // arquivos por save (inclui subpastas)
-#define MAX_REL 160             // caminho relativo dentro do save, ex.: "sub/arq.bin"
-#define MAX_CACHE 48            // quantos icones ficam na memoria ao mesmo tempo
-#define MAX_TITULOS 1024        // titulos instalados lidos do 3DS (para achar o icone de cada jogo)
-
-static char g_ip[32] = "", g_porta[8] = "", g_token[128] = "";
+char g_ip[32] = "", g_porta[8] = "", g_token[128] = "";
 
 // =====================================================================================================================
 //  TEMA (cores)
@@ -72,7 +46,7 @@ static char g_ip[32] = "", g_porta[8] = "", g_token[128] = "";
 typedef struct { const char *nome; u32 rgb; } Tema;
 static const Tema TEMAS[] = {
     { "Escuro",    0x14181F }, { "Preto",    0x000000 }, { "Azul",     0x12233F }, { "Verde",    0x0F2A1E },
-    { "Roxo",      0x2A1B3D }, { "Vermelho", 0x3A1518 }, { "Cinza",    0x3A3F47 }, { "Claro",    0xEEF1F5 },
+    { "Turquesa",  0x103435 }, { "Vermelho", 0x3A1518 }, { "Cinza",    0x3A3F47 }, { "Claro",    0xEEF1F5 },
     { "Amarelo",   0xFFF4C2 }, { "Rosa",     0xFBD5E5 },
 };
 #define N_TEMAS ((int)(sizeof TEMAS / sizeof TEMAS[0]))
@@ -99,7 +73,7 @@ static void aplica_tema(void) {
     cDim = cor(g_bg_rgb, fg, 55);        // texto secundario
     cPanel = cor(g_bg_rgb, fg, 8);       // faixas/paineis
     cLine = cor(g_bg_rgb, fg, 22);       // bordas
-    cAcc = claro ? C2D_Color32(0x0B, 0x7A, 0x3E, 255) : C2D_Color32(0x3D, 0xDC, 0x84, 255);       // destaque (verde do GameModeHub)
+    cAcc = claro ? C2D_Color32(0x0A, 0x72, 0x72, 255) : C2D_Color32(0x14, 0xA3, 0xA3, 255);       // destaque (verde do GameModeSync)
     cAccTxt = claro ? C2D_Color32(255, 255, 255, 255) : C2D_Color32(0x08, 0x20, 0x14, 255);       // texto sobre o destaque
 }
 
@@ -107,72 +81,6 @@ static void aplica_tema(void) {
 //  TEXTO (citro2d)
 // =====================================================================================================================
 static C3D_RenderTarget *rt_top, *rt_bot;
-static C2D_TextBuf tb, tbm;   // tb: textos do quadro atual (limpo a cada quadro); tbm: so para medir larguras
-
-// Largura em pixels de um texto na escala s
-static float largura(const char *str, float s) {
-    C2D_Text t; float w = 0, h = 0;
-    C2D_TextBufClear(tbm);
-    if (C2D_TextParse(&t, tbm, str)) C2D_TextGetDimensions(&t, s, s, &w, &h);
-    return w;
-}
-
-static void texto(float x, float y, float s, u32 clr, const char *str) {
-    C2D_Text t;
-    if (!C2D_TextParse(&t, tb, str)) return;     // buffer cheio: ignora
-    C2D_TextOptimize(&t);
-    C2D_DrawText(&t, C2D_WithColor, x, y, 0.5f, s, s, clr);
-}
-
-static void texto_direita(float xdir, float y, float s, u32 clr, const char *str) { texto(xdir - largura(str, s), y, s, clr, str); }
-
-// Escreve em no maximo maxw pixels: primeiro encolhe um pouco a letra, depois corta com "..."
-static void texto_cabe(float x, float y, float s, u32 clr, const char *str, float maxw) {
-    float w = largura(str, s);
-    if (w <= maxw) { texto(x, y, s, clr, str); return; }
-    float s2 = s * maxw / w;
-    if (s2 >= s * 0.78f) { texto(x, y, s2, clr, str); return; }
-    char buf[MAX_NOME + 8]; size_t n = strlen(str);
-    if (n > MAX_NOME) n = MAX_NOME;
-    memcpy(buf, str, n); buf[n] = 0;
-    s2 = s * 0.78f;
-    while (n > 1) {
-        n--; while (n > 1 && ((unsigned char)buf[n] & 0xC0) == 0x80) n--;     // nao corta no meio de um caractere UTF-8
-        buf[n] = 0;
-        char tmp[MAX_NOME + 8]; snprintf(tmp, sizeof tmp, "%s...", buf);
-        if (largura(tmp, s2) <= maxw) { texto(x, y, s2, clr, tmp); return; }
-    }
-}
-
-// Quebra um texto em ate maxl linhas de no maximo maxw pixels (por palavras). Se sobrar texto, a ultima linha termina em "...".
-static int quebra(const char *str, float s, float maxw, char out[][160], int maxl) {
-    int nl = 0; char atual[160] = "";
-    const char *p = str;
-    while (*p && nl < maxl) {
-        const char *e = p; while (*e && *e != ' ') e++;            // proxima palavra [p, e)
-        char palavra[160]; size_t n = (size_t)(e - p); if (n > 150) n = 150;
-        memcpy(palavra, p, n); palavra[n] = 0;
-        char teste[330]; snprintf(teste, sizeof teste, atual[0] ? "%s %s" : "%s%s", atual, palavra);
-        if (atual[0] && largura(teste, s) > maxw) {
-            if (nl == maxl - 1) {   // acabou o espaco: encurta a ultima linha ate caber com "..."
-                char corte[160]; snprintf(corte, sizeof corte, "%s", teste); size_t m = strlen(corte);
-                for (;;) {
-                    char com[170]; snprintf(com, sizeof com, "%s...", corte);
-                    if (m <= 1 || largura(com, s) <= maxw) { snprintf(out[nl++], 160, "%s", com); return nl; }
-                    m--; while (m > 1 && ((unsigned char)corte[m] & 0xC0) == 0x80) m--;
-                    corte[m] = 0;
-                }
-            }
-            strcpy(out[nl++], atual); atual[0] = 0; continue;      // nova linha e tenta a mesma palavra de novo
-        }
-        strncpy(atual, teste, 159); atual[159] = 0;
-        p = *e ? e + 1 : e;
-    }
-    if (atual[0] && nl < maxl) strcpy(out[nl++], atual);
-    return nl;
-}
-
-// =====================================================================================================================
 //  NOMES PARA O PC / MOSTRAR
 // =====================================================================================================================
 // O que vai para o PC (parametro "jogo") precisa ser ASCII simples. Converte UTF-8: acentos viram a letra sem acento
@@ -200,7 +108,7 @@ static void so_ascii(const char *nome, char *out, size_t tam, int tira_codigo) {
         else if (cp == '\t') out[i++] = ' ';
     }
     out[i] = 0;
-    if (i == 0) snprintf(out, tam, "(sem nome)");
+    if (i == 0) snprintf(out, tam, TR(0));
 }
 
 // "0x00335 Nome do jogo" -> aponta para "Nome do jogo" (sem copiar)
@@ -346,9 +254,12 @@ enum { M_LOG, M_LISTA, M_MENU };                       // o que aparece na tela 
 static int g_modo = M_LOG;
 #define LOG_MAX 14
 static char g_log[LOG_MAX][96]; static int g_nlog = 0; // mensagens (modo M_LOG)
+static char selo[MAX_ITENS][6], data_envio[MAX_ITENS][24];
+static int foco;
+static float progresso;
 static char itens[MAX_ITENS][MAX_NOME];                // pastas listadas (jogos ou backups)
 static int g_n = 0, g_sel = 0, g_topo = 0;             // lista: quantidade, selecionado, primeira linha visivel
-static char g_titulo[64] = "GameModeHub 3DS", g_dica[160] = "";
+static char g_titulo[64] = "GameModeSync 3DS", g_dica[160] = "";
 static int g_lista_de_jogos = 0;                       // 1 = a tela de cima acompanha o item selecionado
 static char g_foco[MAX_NOME] = "";                     // pasta do jogo mostrada em cima
 static Info *g_finfo = NULL;
@@ -385,12 +296,12 @@ static void faixa_titulo(float w, const char *tit) {
 }
 
 static void desenha_topo(void) {
-    faixa_titulo(400, "GameModeHub 3DS");
+    faixa_titulo(400, "GameModeSync 3DS");
     texto_direita(392, 6, 0.45f, cDim, "v" VERSAO);
     if (!g_foco[0] || !g_finfo) {      // nada selecionado: tela de boas-vindas
-        texto(60, 80, 0.9f, cFg, "Saves do 3DS no PC");
-        texto(60, 116, 0.5f, cDim, "Escolha um jogo na tela de baixo.");
-        texto(60, 136, 0.5f, cDim, g_ip[0] ? "Pareado com o GameModeHub do PC." : "Falta parear com o GameModeHub do PC.");
+        texto(60, 80, 0.9f, cFg, TR(1));
+        texto(60, 116, 0.5f, cDim, TR(2));
+        texto(60, 136, 0.5f, cDim, g_ip[0] ? TR(3) : TR(4));
     } else {
         // moldura + icone ampliado 2x (96x96)
         C2D_DrawRectSolid(22, 52, 0.2f, 104, 104, cLine);
@@ -405,27 +316,32 @@ static void desenha_topo(void) {
         char tok[32] = ""; token_da_pasta(g_foco, tok, sizeof tok);
         float y = 54 + (g_nlin ? g_nlin : 1) * 22 + 8;
         char linha[96];
-        snprintf(linha, sizeof linha, "Codigo 0x%s", tok); texto(140, y, 0.5f, cDim, linha); y += 18;
+        snprintf(linha, sizeof linha, TR(5), tok); texto(140, y, 0.5f, cDim, linha); y += 18;
         if (g_finfo->tid) { snprintf(linha, sizeof linha, "ID %08lX-%08lX", (unsigned long)(g_finfo->tid >> 32), (unsigned long)g_finfo->tid); texto(140, y, 0.5f, cDim, linha); y += 18; }
-        if (g_nbackups >= 0) { snprintf(linha, sizeof linha, "Backups do Checkpoint: %d", g_nbackups); texto(140, y, 0.5f, cDim, linha); }
+        if (foco>=0 && foco<MAX_ITENS) {
+            snprintf(linha,sizeof linha,"%s  %s%s",selo[foco],data_envio[foco],data_envio[foco][0]?" UTC":"");
+            texto(140,184,0.52f,cAcc,linha);
+        }
+        if (g_nbackups >= 0) { snprintf(linha, sizeof linha, TR(6), g_nbackups); texto(140, y, 0.5f, cDim, linha); }
     }
     C2D_DrawRectSolid(0, 214, 0.1f, 400, 1, cLine);
-    char t[64]; snprintf(t, sizeof t, "Tema: %s", g_tema >= 0 ? TEMAS[g_tema].nome : "Personalizado");
+    char t[64]; snprintf(t, sizeof t, TR(7), g_tema >= 0 ? cores_ui[g_tema][idioma_ui] : TR(8));
     texto(10, 219, 0.45f, cDim, t);
-    texto_direita(392, 219, 0.45f, cDim, "L/R tema   X cor propria");
+    texto_direita(392, 219, 0.45f, cDim, TR(9));
 }
 
 static void desenha_base(void) {
-    faixa_titulo(320, g_modo == M_MENU ? "Jogo" : g_titulo);
+    faixa_titulo(320, g_modo == M_MENU ? TR(10) : g_titulo);
     if (g_modo == M_LOG) {
         // mostra as ultimas mensagens
+        if (progresso>0) C2D_DrawRectSolid(10,230,0.3f,300*progresso,6,cAcc);
         int ini = g_nlog > 13 ? g_nlog - 13 : 0;
         for (int i = ini; i < g_nlog; i++) texto_cabe(10, 34 + (i - ini) * 15.5f, 0.5f, cFg, g_log[i], 300);
         return;
     }
     if (g_modo == M_MENU) {
         texto_cabe(10, 34, 0.55f, cFg, g_foco[0] ? sem_codigo(g_foco) : "", 300);
-        static const char *op[3][2] = { { "A", "Enviar um backup ao PC" }, { "Y", "Receber o save do PC" }, { "B", "Voltar" } };
+        const char *op[3][2] = { { "A", TR(11) }, { "Y", TR(12) }, { "B", TR(13) } };
         for (int i = 0; i < 3; i++) {
             float y = 70 + i * 44;
             C2D_DrawRectSolid(10, y, 0.2f, 300, 36, cPanel);
@@ -433,27 +349,33 @@ static void desenha_base(void) {
             texto(24, y + 5, 0.8f, cAccTxt, op[i][0]);
             texto(62, y + 9, 0.6f, cFg, op[i][1]);
         }
-        texto(10, 214, 0.45f, cDim, "SELECT parear de novo   START sair");
+        texto(10, 214, 0.45f, cDim, TR(14));
         return;
     }
     // M_LISTA
     texto_cabe(10, 30, 0.45f, cDim, g_dica, 300);
-    const int linhas = 9; const float h = 21;
-    if (g_n == 0) texto(14, 60, 0.55f, cDim, "(nada aqui)");
+    const int linhas = 7; const float h = 21;
+    if (g_n == 0) texto(14, 60, 0.55f, cDim, TR(15));
     for (int i = g_topo; i < g_n && i < g_topo + linhas; i++) {
         float y = 54 + (i - g_topo) * h;
         int sel = i == g_sel;
         if (sel) { C2D_DrawRectSolid(6, y, 0.2f, 308, h - 1, cAcc); C2D_DrawRectSolid(6, y, 0.25f, 4, h - 1, cFg); }
         else if ((i - g_topo) % 2) C2D_DrawRectSolid(6, y, 0.2f, 308, h - 1, cPanel);
-        texto_cabe(16, y + 1, 0.55f, sel ? cAccTxt : cFg, sem_codigo(itens[i]), 292);
+        texto_cabe(16, y + 1, 0.55f, sel ? cAccTxt : cFg, g_lista_de_jogos ? sem_codigo(itens[i]) : itens[i], 264);
+        if (g_lista_de_jogos) {
+            u32 cor=!strcmp(selo[i],"OK") ? C2D_Color32(47,179,107,255) :
+                !strcmp(selo[i],"↑") ? C2D_Color32(228,165,38,255) :
+                !strcmp(selo[i],"↓") ? C2D_Color32(59,142,234,255) : cDim;
+            texto(283,y+1,0.51f,sel?cAccTxt:cor,selo[i]);
+        }
     }
     if (g_n > linhas) {   // barra de rolagem
-        float alt = 9 * h, bh = alt * linhas / g_n, by = 54 + alt * g_topo / g_n;
+        float alt = 7 * h, bh = alt * linhas / g_n, by = 54 + alt * g_topo / g_n;
         C2D_DrawRectSolid(316, 54, 0.2f, 3, alt, cPanel);
         C2D_DrawRectSolid(316, by, 0.25f, 3, bh, cAcc);
     }
     C2D_DrawRectSolid(0, 214, 0.1f, 320, 1, cLine);
-    char t[24]; snprintf(t, sizeof t, "%d de %d", g_n ? g_sel + 1 : 0, g_n);
+    char t[24]; snprintf(t, sizeof t, "%d / %d", g_n ? g_sel + 1 : 0, g_n);
     texto(10, 219, 0.45f, cDim, t);
 }
 
@@ -467,7 +389,7 @@ static void quadro(void) {
 }
 
 // ---------- mensagens (substitui o antigo printf do console) ----------
-static void limpa_base(void) { g_modo = M_LOG; g_nlog = 0; }
+static void limpa_base(void) { progresso=0; g_modo = M_LOG; g_nlog = 0; }
 static void msg(const char *fmt, ...) {
     char buf[512];
     va_list a; va_start(a, fmt); vsnprintf(buf, sizeof buf, fmt, a); va_end(a);
@@ -486,7 +408,7 @@ static void msg(const char *fmt, ...) {
 static void espera_tecla(u32 tecla) {
     while (aptMainLoop()) {
         hidScanInput();
-        if (hidKeysDown() & tecla) return;
+        if (hidKeysDown() & (tecla|KEY_TOUCH)) return;
         quadro();
     }
 }
@@ -499,6 +421,7 @@ static void salva_cfg(void) {
     FILE *f = fopen(ARQ_CFG, "w");
     if (!f) return;
     fprintf(f, "%s\n%s\n%s\n%06lX\n", g_ip, g_porta, g_token, (unsigned long)g_bg_rgb);
+    fprintf(f,"%d\n",idioma_ui);
     fclose(f);
 }
 static void tira_nl(char *s) { size_t n = strlen(s); while (n && (s[n - 1] == '\n' || s[n - 1] == '\r')) s[--n] = 0; }
@@ -514,6 +437,7 @@ static void le_cfg(void) {
     if (fgets(g_porta, sizeof g_porta, f)) tira_nl(g_porta);
     if (fgets(g_token, sizeof g_token, f)) tira_nl(g_token);
     if (fgets(cor_txt, sizeof cor_txt, f)) { tira_nl(cor_txt); if (strlen(cor_txt) == 6) g_bg_rgb = (u32)strtoul(cor_txt, NULL, 16); }
+    if(fgets(cor_txt,sizeof cor_txt,f) && cor_txt[0]>='0' && cor_txt[0]<='2') idioma_ui=cor_txt[0]-'0';
     fclose(f);
 }
 
@@ -537,7 +461,7 @@ static int pergunta_num(const char *dica, char *buf, size_t tam, int com_ponto) 
 static void pergunta_cor(void) {
     SwkbdState kb;
     swkbdInit(&kb, SWKBD_TYPE_NORMAL, 2, 7);
-    swkbdSetHintText(&kb, "Cor de fundo RRGGBB (ex: 1E2A3A)");
+    swkbdSetHintText(&kb, TR(16));
     char tmp[16] = "";
     if (swkbdInputText(&kb, tmp, sizeof tmp) != SWKBD_BUTTON_CONFIRM) return;
     const char *p = tmp[0] == '#' ? tmp + 1 : tmp;
@@ -561,124 +485,75 @@ static int trata_tema(u32 k) {
 // =====================================================================================================================
 //  HTTP SIMPLES (sockets nao bloqueantes + poll, com tempo limite)
 // =====================================================================================================================
-static int espera_fd(int fd, short ev, int ms) {
-    struct pollfd p = { fd, ev, 0 };
-    int r = poll(&p, 1, ms);
-    return r > 0 && (p.revents & ev);
-}
-
-static int envia_tudo(int fd, const void *d, size_t n) {
-    const char *p = d;
-    while (n) {
-        if (!espera_fd(fd, POLLOUT, 10000)) return 0;
-        ssize_t w = send(fd, p, n, 0);
-        if (w <= 0) return 0;
-        p += w; n -= (size_t)w;
-    }
-    return 1;
-}
-
-// Faz uma requisicao. Devolve o codigo HTTP (>0) ou 0 se falhou. *saida e malloc (o chamador libera).
-static int http(const char *metodo, const char *caminho, const void *corpo, size_t ncorpo, unsigned char **saida, size_t *nsaida) {
-    if (saida) *saida = NULL;
-    if (nsaida) *nsaida = 0;
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) return 0;
-    struct sockaddr_in a; memset(&a, 0, sizeof a);
-    a.sin_family = AF_INET; a.sin_port = htons((u16)atoi(g_porta));
-    if (inet_pton(AF_INET, g_ip, &a.sin_addr) != 1) { close(fd); return 0; }
-    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
-    int rc = connect(fd, (struct sockaddr *)&a, sizeof a);
-    if (rc < 0 && errno != EINPROGRESS) { close(fd); return 0; }
-    if (rc < 0 && !espera_fd(fd, POLLOUT, 6000)) { close(fd); return 0; }
-
-    char cab[512];
-    int n = snprintf(cab, sizeof cab, "%s %s HTTP/1.1\r\nHost: %s:%s\r\nX-GMH-Token: %s\r\nContent-Type: application/octet-stream\r\nContent-Length: %u\r\nConnection: close\r\n\r\n",
-                     metodo, caminho, g_ip, g_porta, g_token, (unsigned)ncorpo);
-    if (!envia_tudo(fd, cab, (size_t)n) || (ncorpo && !envia_tudo(fd, corpo, ncorpo))) { close(fd); return 0; }
-
-    size_t cap = 8192, len = 0;
-    unsigned char *buf = malloc(cap + 1);
-    if (!buf) { close(fd); return 0; }
-    long fim_cab = -1, tam_corpo = -1; int status = 0;
-    for (;;) {
-        if (fim_cab >= 0 && tam_corpo >= 0 && len >= (size_t)(fim_cab + tam_corpo)) break;
-        if (!espera_fd(fd, POLLIN, 10000)) break;
-        if (len == cap) {
-            if (cap >= (size_t)MAX_ARQ + 8192) break;
-            cap *= 2; unsigned char *nb = realloc(buf, cap + 1);
-            if (!nb) { free(buf); close(fd); return 0; }
-            buf = nb;
-        }
-        ssize_t r = recv(fd, buf + len, cap - len, 0);
-        if (r <= 0) break;
-        len += (size_t)r; buf[len] = 0;
-        if (fim_cab < 0) {   // achou o fim do cabecalho: le o status e o Content-Length
-            char *e = strstr((char *)buf, "\r\n\r\n");
-            if (e) {
-                fim_cab = (long)(e - (char *)buf) + 4;
-                sscanf((char *)buf, "HTTP/1.%*d %d", &status);
-                char *cl = strcasestr((char *)buf, "Content-Length:");
-                tam_corpo = (cl && cl < e) ? atol(cl + 15) : 0;
-            }
-        }
-    }
-    close(fd);
-    if (fim_cab < 0 || status == 0) { free(buf); return 0; }
-    size_t nb = len - (size_t)fim_cab;
-    if (saida) { memmove(buf, buf + fim_cab, nb); buf[nb] = 0; *saida = buf; if (nsaida) *nsaida = nb; }
-    else free(buf);
-    return status;
-}
-
-// pega "campo":"valor" de um JSON simples (sem aninhamento)
-static int json_str(const char *j, const char *campo, char *out, size_t tam) {
-    char chave[64]; snprintf(chave, sizeof chave, "\"%s\":\"", campo);
-    const char *p = strstr(j, chave);
-    if (!p) return 0;
-    p += strlen(chave);
-    size_t i = 0;
-    while (*p && *p != '"' && i + 1 < tam) { if (*p == '\\' && p[1]) p++; out[i++] = *p++; }
-    out[i] = 0;
-    return 1;
-}
-
-// codifica um texto para ir na URL (%XX); "/" tambem e codificado (caminhos relativos viajam como %2F)
-static void codifica(const char *s, char *out, size_t tam) {
-    static const char *hex = "0123456789ABCDEF";
-    size_t i = 0;
-    for (; *s && i + 4 < tam; s++) {
-        unsigned char c = (unsigned char)*s;
-        if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '.' || c == '-' || c == '_') out[i++] = (char)c;
-        else { out[i++] = '%'; out[i++] = hex[c >> 4]; out[i++] = hex[c & 15]; }
-    }
-    out[i] = 0;
-}
-
-// =====================================================================================================================
 //  PAREAMENTO
 // =====================================================================================================================
-// O usuario digita endereco, porta e o codigo de 6 digitos que o GameModeHub mostra (aba "Saves do 3DS" ou "Celular").
-static int parear(void) {
+// O usuario digita endereco, porta e o codigo de 6 digitos que o GameModeSync mostra (aba "Saves do 3DS" ou "Celular").
+static int escolhe(const char *,const char *,int,int);
+static int certo(void) {
+    unsigned char *r=NULL; size_t nr; char app[64]={0};
+    int ok=http("GET","/ping",NULL,0,&r,&nr)==200 && r && json_str((char*)r,"app",app,sizeof app) && !strcmp(app,"GameModeSync");
+    free(r); return ok;
+}
+
+static int buscar_pc(void) {
+    int u=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
+    if (u<0) return 0;
+    struct sockaddr_in a={0}; a.sin_family=AF_INET; a.sin_port=htons(5051);
+    if (bind(u,(struct sockaddr*)&a,sizeof a)<0) { close(u); return 0; }
+    char ips[16][32],portas[16][8],ip0[32],porta0[8];
+    strcpy(ip0,g_ip); strcpy(porta0,g_porta);
+    int n=0;
+    msg(TR(17));
+    for (int t=0;t<50 && n<16 && aptMainLoop();t++) {
+        if (!espera_fd(u,POLLIN,100)) continue;
+        struct sockaddr_in de; socklen_t len=sizeof de;
+        char m[400],nome[64],porta[8];
+        int tam=recvfrom(u,m,sizeof m-1,0,(struct sockaddr*)&de,&len);
+        if (tam<=0) continue;
+        m[tam]=0;
+        if (sscanf(m,"GMH_SERVER|%*[^|]|%5[0-9]|%63[^|]",porta,nome)!=2) continue;
+        u32 ip=ntohl(de.sin_addr.s_addr);
+        if (ip>>24!=10 && ip>>20!=0xAC1 && ip>>16!=0xC0A8 && ip>>16!=0xA9FE) continue;
+        if (!inet_ntop(AF_INET,&de.sin_addr,g_ip,sizeof g_ip)) continue;
+        strcpy(g_porta,porta);
+        int repetido=0;
+        for(int i=0;i<n;i++) if (!strcmp(ips[i],g_ip) && !strcmp(portas[i],porta)) repetido=1;
+        if (repetido || !certo()) continue;
+        strcpy(ips[n],g_ip); strcpy(portas[n],porta);
+        snprintf(itens[n++],MAX_NOME,"%.50s %s:%s",nome,g_ip,g_porta);
+    }
+    close(u); strcpy(g_ip,ip0); strcpy(g_porta,porta0);
+    if (!n) return 0;
+    strcpy(itens[n],TR(18));
+    int i=escolhe(TR(19),TR(20),n+1,0);
+    if (i<0 || i==n) return 0;
+    strcpy(g_ip,ips[i]); strcpy(g_porta,portas[i]); return 1;
+}
+
+static int parear_novo(void) {
     limpa_base(); define_foco("");
-    snprintf(g_titulo, sizeof g_titulo, "Pareamento com o PC");
-    msg("No PC: GameModeHub > Saves do 3DS.");
-    msg("Veja o endereco, a porta e o codigo.\n");
-    if (!pergunta_num("Endereco do PC (ex: 192.168.0.10)", g_ip, sizeof g_ip, 1)) return 0;
-    if (!pergunta_num("Porta (veja no GameModeHub)", g_porta, sizeof g_porta, 0)) return 0;
+    snprintf(g_titulo, sizeof g_titulo, TR(21));
+    msg(TR(22));
+    msg(TR(23));
+    if (!buscar_pc()) {
+    if (!pergunta_num(TR(24), g_ip, sizeof g_ip, 1)) return 0;
+    if (!pergunta_num(TR(25), g_porta, sizeof g_porta, 0)) return 0;
+    }
+    limpa_base();
+    if (!certo()) { msg(TR(26)); return 0; }
     char codigo[16] = "";
-    if (!pergunta_num("Codigo de 6 digitos", codigo, sizeof codigo, 0)) return 0;
+    if (!pergunta_num(TR(27), codigo, sizeof codigo, 0)) return 0;
     char corpo[128]; snprintf(corpo, sizeof corpo, "code=%s&nome=Nintendo%%203DS", codigo);
     g_token[0] = 0;
     unsigned char *r; size_t nr;
     int st = http("POST", "/pair", corpo, strlen(corpo), &r, &nr);
     if (st == 200 && r && json_str((char *)r, "token", g_token, sizeof g_token)) {
-        free(r); salva_cfg(); msg("Pareado com sucesso!"); return 1;
+        free(r); salva_cfg(); msg(TR(28)); return 1;
     }
-    if (st == 401) msg("Codigo incorreto ou vencido.");
-    else if (st == 429) msg("Muitas tentativas. Espere 1 minuto.");
-    else if (st == 0) msg("Nao consegui falar com o PC.\nConfira o Wi-Fi, o endereco e a porta.");
-    else msg("O PC respondeu erro %d.", st);
+    if (st == 401) msg(TR(29));
+    else if (st == 429) msg(TR(30));
+    else if (st == 0) msg(TR(31));
+    else msg(TR(32), st);
     free(r);
     return 0;
 }
@@ -687,6 +562,13 @@ static int parear(void) {
 //  LISTAS
 // =====================================================================================================================
 // Preenche itens[] com as pastas (ou tudo) de um diretorio, em ordem alfabetica
+static int parear(void) {
+    char ip[32],porta[8],token[128];
+    strcpy(ip,g_ip); strcpy(porta,g_porta); strcpy(token,g_token);
+    if (parear_novo()) return 1;
+    strcpy(g_ip,ip); strcpy(g_porta,porta); strcpy(g_token,token); return 0;
+}
+
 static int lista_dir(const char *dir, int so_pastas) {
     int n = 0;
     DIR *d = opendir(dir);
@@ -713,13 +595,18 @@ static int escolhe(const char *titulo, const char *dica, int n, int de_jogos) {
     snprintf(g_titulo, sizeof g_titulo, "%s", titulo);
     snprintf(g_dica, sizeof g_dica, "%s", dica);
     g_modo = M_LISTA; g_n = n; g_sel = 0; g_topo = 0; g_lista_de_jogos = de_jogos;
-    const int linhas = 9;
+    const int linhas = 7;
     for (;;) {
-        if (g_lista_de_jogos && n > 0) define_foco(itens[g_sel]);
+        if (g_lista_de_jogos && n > 0) { foco=g_sel; define_foco(itens[g_sel]); }
         quadro();
         hidScanInput();
         u32 k = hidKeysDown();
         if (!aptMainLoop()) return -1;
+        if (k & KEY_TOUCH) {
+            touchPosition pos; hidTouchRead(&pos);
+            int i=g_topo+(pos.py-54)/21;
+            if(pos.py>=54 && pos.py<214 && i<n) { if(g_sel==i) return i; g_sel=i; }
+        }
         if (k & KEY_DOWN && g_sel + 1 < n) g_sel++;
         if (k & KEY_UP && g_sel > 0) g_sel--;
         if (k & KEY_RIGHT) g_sel = (g_sel + 10 < n) ? g_sel + 10 : n - 1;
@@ -730,6 +617,7 @@ static int escolhe(const char *titulo, const char *dica, int n, int de_jogos) {
         trata_tema(k);
         if (k & KEY_A && n > 0) return g_sel;
         if (k & KEY_B) return -1;
+        if (de_jogos && k & KEY_Y) return -4;
         if (k & KEY_SELECT) return -2;
         if (k & KEY_START) return -3;
     }
@@ -738,37 +626,46 @@ static int escolhe(const char *titulo, const char *dica, int n, int de_jogos) {
 // =====================================================================================================================
 //  ENVIAR UM BACKUP AO PC
 // =====================================================================================================================
-static int le_arquivo(const char *caminho, unsigned char **d, size_t *n) {
-    FILE *f = fopen(caminho, "rb");
-    if (!f) return 0;
-    fseek(f, 0, SEEK_END); long tam = ftell(f); fseek(f, 0, SEEK_SET);
-    if (tam < 0 || tam > MAX_ARQ) { fclose(f); return 0; }
-    *d = malloc((size_t)tam + 1);
-    if (!*d) { fclose(f); return 0; }
-    *n = fread(*d, 1, (size_t)tam, f);
-    fclose(f);
-    return *n == (size_t)tam;
-}
-
-// Junta os arquivos de uma pasta, inclusive subpastas (ate 4 niveis), como caminhos relativos "sub/arq.bin".
-static char nomes[MAX_ARQS][MAX_REL];
-static int g_nn, g_estourou;
-static void junta(const char *base, const char *rel, int nivel) {
-    char dir[640];
-    if (rel[0]) snprintf(dir, sizeof dir, "%s/%s", base, rel); else snprintf(dir, sizeof dir, "%s", base);
-    DIR *d = opendir(dir);
-    if (!d) return;
-    struct dirent *e;
-    while ((e = readdir(d))) {
-        if (e->d_name[0] == '.') continue;
-        char r[MAX_REL];
-        int n = rel[0] ? snprintf(r, sizeof r, "%s/%s", rel, e->d_name) : snprintf(r, sizeof r, "%s", e->d_name);
-        if (n < 0 || n >= (int)sizeof r) { g_estourou = 1; continue; }
-        if (e->d_type == DT_DIR) { if (nivel < 3) junta(base, r, nivel + 1); else g_estourou = 1; continue; }
-        if (g_nn >= MAX_ARQS) { g_estourou = 1; break; }
-        strcpy(nomes[g_nn++], r);
+static void consulta(int n) {
+    unsigned char *r; size_t nr;
+    int status=http("GET","/3ds/estado",NULL,0,&r,&nr);
+    int ok=status==200;
+    if (!ok && status !=404) {
+        limpa_base();
+        msg("%s",status==401?TR(58):TR(26));
+        espera_tecla(KEY_A|KEY_B);
     }
-    closedir(d);
+    for (int i=0;i<n;i++) { strcpy(selo[i],ok?"○":"?"); data_envio[i][0]=0; }
+    if (ok && r) {
+        char *p=NULL;
+        for(char *linha=strtok_r((char*)r,"\n",&p);linha;linha=strtok_r(NULL,"\n",&p)) {
+            char hash[65],ultimo[65],data[24]; unsigned long id; int v;
+            if (sscanf(linha,"%lx\t%64s\t%64s\t%d\t%23[^\t]",&id,hash,ultimo,&v,data)!=5) continue;
+            for(int i=0;i<n;i++) {
+                char tok[32];
+                if(!token_da_pasta(itens[i],tok,sizeof tok)) continue;
+                unsigned long cod=strtoul(tok,NULL,16);
+                if(cod!=id && cod!=(id>>8)) continue;
+                strcpy(data_envio[i],data);
+                char base[300],dir[600],novo[600]="",local[65];
+                snprintf(base,sizeof base,"%s/%s",DIR_CHECKPOINT,itens[i]);
+                DIR *d=opendir(base); struct dirent *e; time_t recente=0;
+                if(d) {
+                    while((e=readdir(d))) {
+                        if(e->d_name[0]=='.') continue;
+                        snprintf(dir,sizeof dir,"%s/%.255s",base,e->d_name);
+                        struct stat st;
+                        if(!stat(dir,&st) && S_ISDIR(st.st_mode) && st.st_mtime>=recente) {
+                            recente=st.st_mtime; strcpy(novo,dir);
+                        }
+                    }
+                    closedir(d);
+                }
+                strcpy(selo[i],!*novo?"↓":!assinatura(novo,local)?"?":!strcmp(local,hash)?"OK":!strcmp(local,ultimo)?"↓":"↑");
+            }
+        }
+    }
+    free(r);
 }
 
 static void envia_backup(const char *pasta_jogo, const char *backup, const char *tok) {
@@ -776,16 +673,17 @@ static void envia_backup(const char *pasta_jogo, const char *backup, const char 
     g_nn = 0; g_estourou = 0;
     junta(dir, "", 0);
     int nn = g_nn;
-    if (nn == 0) { limpa_base(); msg("Backup vazio."); return; }
-    if (g_estourou) { limpa_base(); msg("Este backup tem arquivos demais ou\ncaminhos longos demais para enviar."); return; }
+    if (nn == 0) { limpa_base(); msg(TR(33)); return; }
+    if (g_estourou) { limpa_base(); msg(TR(34)); return; }
 
     // confirmacao
-    limpa_base(); snprintf(g_titulo, sizeof g_titulo, "Enviar ao PC");
-    msg("Enviar \"%.34s\" ao PC?", backup);
-    msg("O save do PC sera trocado.\nO atual vai para uma pasta de backup.\n\nA = enviar    B = cancelar");
+    limpa_base(); snprintf(g_titulo, sizeof g_titulo, TR(35));
+    msg(TR(36), backup);
+    msg(TR(56));
     for (;;) {
         hidScanInput(); u32 k = hidKeysDown();
         if (k & KEY_B || !aptMainLoop()) return;
+        if (k & KEY_TOUCH) { touchPosition pos; hidTouchRead(&pos); if(pos.px>=70) return; k|=KEY_A; }
         if (k & KEY_A) break;
         quadro();
     }
@@ -798,7 +696,7 @@ static void envia_backup(const char *pasta_jogo, const char *backup, const char 
     for (int i = 0; i < nn; i++) {
         char arq[800]; snprintf(arq, sizeof arq, "%s/%s", dir, nomes[i]);
         unsigned char *dados; size_t nd;
-        if (!le_arquivo(arq, &dados, &nd)) { msg("Nao li %s", nomes[i]); return; }
+        if (!le_arquivo(arq, &dados, &nd)) { msg(TR(37), nomes[i]); return; }
         char enc[512], cam[1024];
         codifica(nomes[i], enc, sizeof enc);
         snprintf(cam, sizeof cam, "/3ds/enviar?id=%s&nome=%s&jogo=%s%s", tok, enc, enc_jogo, i == 0 ? "&limpar=1" : "");
@@ -808,17 +706,18 @@ static void envia_backup(const char *pasta_jogo, const char *backup, const char 
         if (st != 200) {
             char erro[160] = "";
             if (r) json_str((char *)r, "erro", erro, sizeof erro);
-            msg("Falhou em %s (%d)\n%s", nomes[i], st, erro); free(r); return;
+            msg(TR(38), nomes[i], st, erro); free(r); return;
         }
         free(r);
-        msg("Enviado: %s (%u bytes)", nomes[i], (unsigned)nd);
+        progresso=(float)(i+1)/nn;
+        msg(TR(39), nomes[i], (unsigned)nd);
     }
     snprintf(dir, sizeof dir, "/3ds/confirmar?id=%s", tok);
     unsigned char *r; size_t nr;
     int st = http("POST", dir, "", 0, &r, &nr);
     char txt[200] = "";
     if (r) { if (!json_str((char *)r, "resumo", txt, sizeof txt)) json_str((char *)r, "erro", txt, sizeof txt); }
-    if (st == 200) msg("\nPronto! %s", txt); else msg("\nO PC nao aceitou (%d):\n%s", st, txt);
+    if (st == 200) msg(TR(40), txt); else msg(TR(41), st, txt);
     free(r);
 }
 
@@ -849,34 +748,45 @@ static int acha_jogo(const char *json, unsigned long v, char nomes_out[][MAX_REL
     return 0;
 }
 
-// Baixa os arquivos do save do emulador para uma pasta NOVA do Checkpoint (GMH-PC, GMH-PC-2...): o Checkpoint depois restaura.
+// Baixa os arquivos do save do emulador para uma pasta NOVA do Checkpoint (GameModeSync + data): o Checkpoint depois restaura.
 static void recebe_do_pc(const char *pasta_jogo, const char *tok) {
-    limpa_base(); snprintf(g_titulo, sizeof g_titulo, "Receber do PC");
+    limpa_base(); snprintf(g_titulo, sizeof g_titulo, TR(49));
     unsigned char *lista; size_t nl;
     int st = http("GET", "/3ds/jogos", NULL, 0, &lista, &nl);
-    if (st != 200 || !lista) { msg(st == 401 ? "Pareamento invalido. Aperte SELECT\nna lista de jogos para parear de novo." : "Nao consegui falar com o PC (%d).", st); free(lista); return; }
+    if (st != 200 || !lista) { msg(st == 401 ? TR(58) : TR(59), st); free(lista); return; }
     int nn = acha_jogo((char *)lista, strtoul(tok, NULL, 16), nomes, MAX_ARQS);
     free(lista);
-    if (nn == 0) { msg("O PC nao tem save desse jogo\n(ou o emulador ainda nao o criou).\nAbra o jogo uma vez no Azahar."); return; }
+    if (nn == 0) { msg(TR(60)); return; }
 
-    // pasta nova dentro do jogo: GMH-PC, GMH-PC-2, ...
-    char dest[512]; int k = 1;
-    do { snprintf(dest, sizeof dest, k == 1 ? "%s/%s/GMH-PC" : "%s/%s/GMH-PC-%d", DIR_CHECKPOINT, pasta_jogo, k); k++; } while (access(dest, F_OK) == 0 && k < 100);
-    mkdir(dest, 0777);
+    if (!strcmp(selo[foco],"↑")) {
+        msg(TR(55));
+        while (aptMainLoop()) { hidScanInput(); u32 k=hidKeysDown(); if(k&KEY_B) return; if(k&KEY_TOUCH) { touchPosition pos; hidTouchRead(&pos); if(pos.px>=85) return; k|=KEY_A; } if(k&KEY_A) break; quadro(); }
+    }
+    time_t agora=time(NULL); char data[40],dest[512],final[512];
+    strftime(data,sizeof data,"%Y-%m-%d %H-%M-%S",localtime(&agora));
+    int k=0;
+    do {
+        snprintf(final,sizeof final,"%s/%s/GameModeSync %s-%d",DIR_CHECKPOINT,pasta_jogo,data,++k);
+        snprintf(dest,sizeof dest,"%s/%s/.gms-%s-%d",DIR_CHECKPOINT,pasta_jogo,data,k);
+    } while (access(final,F_OK)==0 || access(dest,F_OK)==0);
+    if(mkdir(dest,0777)) { msg(TR(50)); return; }
     for (int i = 0; i < nn; i++) {
+        if(strstr(nomes[i],"..") || strpbrk(nomes[i],"\\:") || nomes[i][0]=='/') { msg(TR(51)); return; }
         char enc[512], cam[768]; codifica(nomes[i], enc, sizeof enc);
         snprintf(cam, sizeof cam, "/3ds/baixar?id=%s&nome=%s", tok, enc);
         unsigned char *d; size_t nd;
         st = http("GET", cam, NULL, 0, &d, &nd);
-        if (st != 200 || !d) { msg("Falhou em %s (%d)", nomes[i], st); free(d); return; }
+        if (st != 200 || !d) { msg(TR(52), nomes[i], st); free(d); return; }
         char arq[800]; snprintf(arq, sizeof arq, "%s/%s", dest, nomes[i]);
         for (char *s = strchr(arq + strlen(dest) + 1, '/'); s; s = strchr(s + 1, '/')) { *s = 0; mkdir(arq, 0777); *s = '/'; }   // cria as subpastas
         FILE *f = fopen(arq, "wb");
-        if (!f || fwrite(d, 1, nd, f) != nd) { msg("Nao consegui gravar %s", nomes[i]); if (f) fclose(f); free(d); return; }
-        fclose(f); free(d);
-        msg("Recebido: %s (%u bytes)", nomes[i], (unsigned)nd);
+        if (!f || fwrite(d, 1, nd, f) != nd) { msg(TR(54), nomes[i]); if (f) fclose(f); free(d); return; }
+        if(fclose(f)) { free(d); msg(TR(50)); return; }
+        free(d); progresso=(float)(i+1)/nn;
+        msg(TR(53), nomes[i], (unsigned)nd);
     }
-    msg("\nPronto! Abra o Checkpoint, escolha\neste jogo e restaure o backup\n\"%s\".", strrchr(dest, '/') + 1);
+    if(rename(dest,final)) { msg(TR(50)); return; }
+    msg(TR(61), strrchr(final, '/') + 1);
 }
 
 // =====================================================================================================================
@@ -884,7 +794,7 @@ static void recebe_do_pc(const char *pasta_jogo, const char *tok) {
 // =====================================================================================================================
 static void menu_jogo(const char *pasta_jogo) {
     char tok[32];
-    if (!token_da_pasta(pasta_jogo, tok, sizeof tok)) { limpa_base(); msg("Nao entendi o codigo desta pasta:\n%s", pasta_jogo); espera_tecla(KEY_A | KEY_B); return; }
+    if (!token_da_pasta(pasta_jogo, tok, sizeof tok)) { limpa_base(); msg(TR(42), pasta_jogo); espera_tecla(KEY_A | KEY_B); return; }
     define_foco(pasta_jogo);
     for (;;) {
         g_modo = M_MENU;
@@ -892,14 +802,18 @@ static void menu_jogo(const char *pasta_jogo) {
         hidScanInput(); u32 k = hidKeysDown();
         if (!aptMainLoop() || (k & KEY_B)) return;
         trata_tema(k);
+        if (k & KEY_TOUCH) {
+            touchPosition pos; hidTouchRead(&pos);
+            if(pos.py>=70 && pos.py<202) { int i=(pos.py-70)/44; if(i==2) return; k|=i?KEY_Y:KEY_A; }
+        }
         if (k & KEY_A) {   // escolher qual backup do Checkpoint enviar
             char dir[512]; snprintf(dir, sizeof dir, "%s/%s", DIR_CHECKPOINT, pasta_jogo);
             int n = lista_dir(dir, 1);
-            int s = escolhe("Escolha o backup", "A = enviar   B = voltar", n, 0);
-            if (s >= 0) { char b[MAX_NOME]; strcpy(b, itens[s]); envia_backup(pasta_jogo, b, tok); espera_tecla(KEY_A | KEY_B); }
+            int s = escolhe(TR(43), TR(57), n, 0);
+            if (s >= 0) { char b[MAX_NOME]; strcpy(b, itens[s]); envia_backup(pasta_jogo, b, tok); espera_tecla(KEY_A | KEY_B); return; }
             define_foco(pasta_jogo);
         }
-        if (k & KEY_Y) { recebe_do_pc(pasta_jogo, tok); espera_tecla(KEY_A | KEY_B); }
+        if (k & KEY_Y) { recebe_do_pc(pasta_jogo, tok); espera_tecla(KEY_A | KEY_B); return; }
     }
 }
 
@@ -917,25 +831,41 @@ int main(void) {
     tbm = C2D_TextBufNew(1024);
     cfguInit(); amInit();
     { u8 lg = 1; if (R_SUCCEEDED(CFGU_GetSystemLanguage(&lg)) && lg < 12) g_idioma = lg; }
+    idioma_ui=g_idioma==9 ? 0 : g_idioma==5 ? 2 : 1;
     le_cfg(); acha_tema_atual(); aplica_tema();
     le_titulos();
 
     u32 *buf_soc = memalign(0x1000, 0x100000);
     if (!buf_soc || socInit(buf_soc, 0x100000) != 0) {
-        msg("Nao consegui iniciar a rede.\nAperte START.");
+        msg(TR(44));
         espera_tecla(KEY_START);
         goto fim;
     }
     if (!g_token[0]) {
-        if (!parear()) { msg("\nSem pareamento nao da para usar.\nAperte START e tente de novo."); espera_tecla(KEY_START); goto fim; }
+        if (!parear()) { msg(TR(45)); espera_tecla(KEY_START); goto fim; }
     }
 
     for (;;) {   // lista de jogos (pastas do Checkpoint)
         int n = lista_dir(DIR_CHECKPOINT, 1);
-        int s = escolhe("Escolha o jogo", n ? "A abrir   SELECT parear   START sair" : "Nenhuma pasta em 3ds/Checkpoint/saves: faca um backup no Checkpoint.", n, 1);
+        consulta(n);
+        int s = escolhe(TR(46), n ? TR(47) : TR(48), n, 1);
         hidScanInput();
         if (!aptMainLoop()) break;
-        if (s == -2) { parear(); espera_tecla(KEY_A | KEY_B); continue; }
+        if(s==-4 || s==-2) {
+            limpa_base(); define_foco("");
+            snprintf(g_titulo,sizeof g_titulo,"%s",TR(s==-4?ABA_NUVEM:ABA_AJUSTES));
+            msg("GameModeSync 3DS " VERSAO "\nPC %s:%s",g_ip,g_porta);
+            if(s==-4) msg("%s",TR(LEGENDA));
+            else msg("%s",TR(AJUSTAR));
+            while(aptMainLoop()) {
+                quadro(); hidScanInput(); u32 k=hidKeysDown();
+                if(k&KEY_B) break;
+                if(s==-2 && k&KEY_A) { parear(); espera_tecla(KEY_A|KEY_B); break; }
+                if(s==-2 && k&KEY_Y) { idioma_ui=(idioma_ui+1)%3; salva_cfg(); break; }
+                trata_tema(k);
+            }
+            continue;
+        }
         if (s == -1 || s == -3) break;
         char pasta[MAX_NOME]; strcpy(pasta, itens[s]);
         menu_jogo(pasta);

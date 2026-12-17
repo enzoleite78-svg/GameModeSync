@@ -1,4 +1,4 @@
-﻿// ======================================================================================================
+// ======================================================================================================
 //  ARQUIVO: GameModeSync/App/Programa.cs
 //  Começo do app separado do GameModeSync: a janela com a tela PainelSync (GameModeSync/Ui) e o ÍCONE PERTO DO RELÓGIO.
 //  - Uma cópia por pasta de dados: abrir de novo só mostra a janela que já está aberta (escondida ou não).
@@ -23,8 +23,8 @@ namespace GameModeSync.App
 {
     public static class Programa
     {
-        public const string Versao = "0.9.1 beta";
-        public static readonly Version VersaoNumero = new(0, 9, 1);
+        public const string Versao = "0.10 beta";
+        public static readonly Version VersaoNumero = new(0, 10, 0);
 
         [STAThread]
         public static int Main(string[] args)

@@ -108,6 +108,8 @@ namespace GameModeSync
             public bool SteamCloud;
             /// <summary>Caminhos de SAVE que valem no Windows (com as marcas &lt;winAppData&gt; etc.).</summary>
             public List<string> Saves = new();
+            public List<string> SavesLinux = new();
+            public List<string> ExecutaveisLinux = new();
             /// <summary>Nomes dos programas do jogo no Windows (sem ".exe"), da parte "launch" do banco.</summary>
             public List<string> Exes = new();
         }
@@ -172,6 +174,7 @@ namespace GameModeSync
                 {
                     bool windows = quando.Count == 0 || quando.Any(q => !q.TryGetValue("os", out var os) || os == "windows");
                     if (windows) j.Saves.Add(caminho);
+                    if (quando.Count == 0 || quando.Any(q => !q.TryGetValue("os", out var os) || os == "linux")) j.SavesLinux.Add(caminho);
                 }
                 caminho = null; sub = null; tags.Clear(); quando = new();
             }
@@ -210,6 +213,8 @@ namespace GameModeSync
                         {
                             var k = Chave(c).chave;
                             var nome = k == null ? null : Path.GetFileName(k.Replace('\\', '/'));
+                            if (!string.IsNullOrEmpty(nome) && !nome.Contains('<') && !nome.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))
+                                j.ExecutaveisLinux.Add(nome);
                             if (nome != null && nome.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                             {
                                 var semExe = nome[..^4];
@@ -308,7 +313,7 @@ namespace GameModeSync
             if (raiz == null) return achadas;      // só caminhos que começam numa pasta conhecida
 
             var partes = s.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
-            var atuais = new List<string> { partes[0].EndsWith(":") ? partes[0] + "\\" : partes[0] };
+            var atuais = new List<string> { s.StartsWith('/') ? "/" + partes[0] : partes[0].EndsWith(":") ? partes[0] + "\\" : partes[0] };
             int i = 1;
             for (; i < partes.Length && atuais.Count > 0; i++)
             {
@@ -338,8 +343,8 @@ namespace GameModeSync
         /// <summary>A pasta serve de "pasta de saves de um jogo"? (abaixo da raiz, sem nome largo, não proibida)</summary>
         static bool Boa(string pasta, string raiz)
         {
-            var r = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raiz.Replace('/', '\\')));
-            if (!pasta.StartsWith(r + "\\", StringComparison.OrdinalIgnoreCase)) return false;
+            var r = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raiz.Replace('/', Path.DirectorySeparatorChar)));
+            if (!pasta.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return false;
             if (Largas.Contains(Path.GetFileName(pasta))) return false;
             return Pastas.Proibida(pasta) == null;
         }
@@ -420,19 +425,7 @@ namespace GameModeSync
         {
             var lista = new List<(int, string)>();
             if (r.Steam == null) return lista;
-            var bibliotecas = new List<string> { r.Steam };
-            try
-            {
-                var vdf = Path.Combine(r.Steam, "steamapps", "libraryfolders.vdf");
-                if (File.Exists(vdf))
-                    foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\""))
-                    {
-                        var p = m.Groups[1].Value.Replace("\\\\", "\\");
-                        if (!bibliotecas.Contains(p, StringComparer.OrdinalIgnoreCase)) bibliotecas.Add(p);
-                    }
-            }
-            catch { }
-            foreach (var b in bibliotecas)
+            foreach (var b in Bibliotecas(r))
             {
                 try
                 {
@@ -448,6 +441,23 @@ namespace GameModeSync
                 catch { }
             }
             return lista;
+        }
+
+        internal static List<string> Bibliotecas(Raizes r)
+        {
+            var bibliotecas = new List<string> { r.Steam };
+            try
+            {
+                var vdf = Path.Combine(r.Steam, "steamapps", "libraryfolders.vdf");
+                if (File.Exists(vdf))
+                    foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\""))
+                    {
+                        var p = m.Groups[1].Value.Replace("\\\\", "\\");
+                        if (!bibliotecas.Contains(p, StringComparer.OrdinalIgnoreCase)) bibliotecas.Add(p);
+                    }
+            }
+            catch { }
+            return bibliotecas;
         }
 
         /// <summary>A Steam guarda o save deste jogo na nuvem dela? (pasta userdata\*\appid\remote com arquivo)</summary>

@@ -83,6 +83,7 @@ static class TesteGoogle
 
         Console.WriteLine("\n[G4] Dois aparelhos ao mesmo tempo (etiqueta no Drive)");
         var lido = await g.LerAsync($"jogos/{id}/jogo.json");
+        Conferir((await g.ListarComTamanhoAsync($"jogos/{id}")).Single(x => x.Nome == "jogo.json").Bytes == lido.Dados.Length, "Drive informa tamanho exato");
         await g.GravarAsync($"jogos/{id}/jogo.json", lido.Dados, lido.Etiqueta);
         var mudado = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(lido.Dados).Replace("\"automatico\": true", "\"automatico\": false"));
         await g.GravarAsync($"jogos/{id}/jogo.json", mudado, lido.Etiqueta);

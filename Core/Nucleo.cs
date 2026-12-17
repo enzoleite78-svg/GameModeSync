@@ -112,7 +112,7 @@ namespace GameModeSync
         {
             if (Motor == null || _dono == null) return;
             if (DateTime.UtcNow - _ultimoAnuncio > TimeSpan.FromMinutes(30)) { _ultimoAnuncio = DateTime.UtcNow; _ = Motor.AnunciarAparelhoAsync().ContinueWith(_ => { }); }
-            if (!Ambiente.Estado.AutomaticoLigado) return;
+            if (!Ambiente.Estado.AutomaticoLigado && !Ambiente.Estado.ExportarAuto) return;
             bool chegou = false;
             if (!CicloRodando) try { chegou = await Motor.MudouNaNuvemAsync(); } catch { }
             if (chegou) Ambiente.Registro.Info(L.T("Chegou save novo de outro aparelho: sincronizando agora."));
@@ -129,14 +129,17 @@ namespace GameModeSync
         /// <summary>O emulador de um jogo fechou: sincroniza na hora (só jogos com automático ligado).</summary>
         async Task VigiarEmuladores()
         {
-            if (!Ambiente.Estado.SincronizarAoFechar) return;
+            if (!Ambiente.Estado.SincronizarAoFechar && !Ambiente.Estado.BaixarAoAbrir) return;
             foreach (var l in Ambiente.Estado.Jogos.ToList())
             {
                 if (l.Processos == null || l.Processos.Count == 0) continue;
                 bool agora = Motor.EmuladorAberto(l) != null;
                 bool conhecido = _emuAberto.TryGetValue(l.Id, out var antes);
                 _emuAberto[l.Id] = agora;
-                if (!conhecido || antes == agora || agora) continue;
+                if (agora && !antes && Ambiente.Estado.BaixarAoAbrir && await Motor.JogoAsync(l.Id) is { } jogo &&
+                    Motor.Avaliar(jogo,l).Situacao == Situacao.Baixar) AvisarAbertura(l.Id,jogo.Nome);
+                if (!agora) _avisos.TryRemove(l.Id,out _);
+                if (!conhecido || antes == agora || agora || !Ambiente.Estado.SincronizarAoFechar) continue;
                 var n = await Motor.JogoAsync(l.Id);
                 if (n?.Automatico == false || !Ambiente.Estado.AutomaticoLigado) continue;
                 Ambiente.Registro.Info(L.F("O emulador de \"{0}\" fechou: sincronizando agora.", n?.Nome ?? l.Id));
@@ -232,21 +235,57 @@ namespace GameModeSync
             if (erro != null) { Ambiente.Registro.Erro(erro); _api = null; }
         }
 
+        readonly System.Collections.Concurrent.ConcurrentDictionary<string,string> _avisos = new();
+        string AvisarAbertura(string id,string nome)
+        {
+            var aviso = L.F("{0}: a nuvem tem um save mais novo. Feche e abra de novo.",nome);
+            _avisos[id] = aviso;
+            Ambiente.Registro.Info(aviso);
+            return aviso;
+        }
+
+        async Task<Servidor.Resposta> Abrindo(Servidor.Pedido p)
+        {
+            var baixados = new List<string>();
+            var avisos = new List<string>();
+            if (Motor != null && Ambiente.Estado.BaixarAoAbrir)
+            foreach (var l in Ambiente.Estado.Jogos.ToArray())
+            {
+                if (!DetectorLinux.Corresponde(l,p.Q("appid"),p.Q("nome"),p.Q("exe"))) continue;
+                var n = await Motor.JogoAsync(l.Id);
+                if (n == null) continue;
+                var j = Motor.Avaliar(n,l);
+                if (j.Situacao is Situacao.Conflito or Situacao.Juntar or Situacao.Estranho) avisos.Add(n.Nome + " — " + j.Detalhe);
+                if (j.Situacao != Situacao.Baixar) continue;
+                if (Motor.EmuladorAberto(l) != null) { avisos.Add(AvisarAbertura(l.Id,n.Nome)); continue; }
+                var r = await Motor.SincronizarAsync(l.Id,Escolha.AoAbrir,automatico:true);
+                if (r.Ok) { baixados.Add(n.Nome); _avisos.TryRemove(l.Id,out _); }
+                else avisos.Add(Motor.EmuladorAberto(l) != null ? AvisarAbertura(l.Id,n.Nome) : r.Mensagem);
+            }
+            return Servidor.Json(new { ok=true, baixados, avisos });
+        }
+
         public async Task<Servidor.Resposta> RotasApi(Servidor.Pedido p)
         {
             switch (p.Caminho)
             {
+                case "/api/abrindo" when p.Metodo == "POST": return await Abrindo(p);
+                case "/api/baixar-ao-abrir" when p.Metodo == "POST":
+                    Ambiente.Mudar(e => e.BaixarAoAbrir = p.Q("ativo") == "1");
+                    return Servidor.Json(new { ok=true });
                 case "/api/estado":
                 {
                     var jogos = Motor == null ? new List<EstadoJogo>() : await Motor.VerTodosAsync();
                     return Servidor.Json(new
                     {
                         ok = true, versao = Versao, aparelho = Ambiente.Estado.NomeAparelho, nuvem = Motor?.Provedor.Nome ?? AvisoNuvem ?? L.T("Nuvem: ainda não escolhida."),
+                        baixarAoAbrir = Ambiente.Estado.BaixarAoAbrir, avisos = _avisos.Values.ToArray(),
                         automatico = Ambiente.Estado.AutomaticoLigado, rodando = CicloRodando,
                         proximo = Math.Max(0, (int)(ProximoCiclo - DateTime.Now).TotalSeconds),
                         jogos = jogos.Where(j => j.Local != null).OrderBy(j => j.Nome, StringComparer.CurrentCultureIgnoreCase).Select(j =>
                         {
                             var (cor, texto) = Selo(j);
+                            if (_avisos.TryGetValue(j.Id,out var aviso) && j.Situacao == Situacao.Baixar) { texto = aviso; cor = "amarelo"; }
                             var v = j.Nuvem?.Atual;
                             return new
                             {

@@ -9,6 +9,44 @@ namespace GameModeSync
     {
         static Traducoes()
         {
+            A("Cópia de tudo (.zip)", "Full backup (.zip)", "Copia completa (.zip)");
+            A("Só a atual", "Current only", "Solo la actual");
+            A("Atual e para sempre", "Current and pinned", "Actual y para siempre");
+            A("Todas as versões", "All versions", "Todas las versiones");
+            A("Última cópia: {0} • {1} • {2}", "Last backup: {0} • {1} • {2}", "Última copia: {0} • {1} • {2}");
+            A("Guardar tudo num .zip…", "Save everything to a .zip…", "Guardar todo en un .zip…");
+            A("Cópia automática", "Automatic backup", "Copia automática");
+            A("Pasta de destino", "Destination folder", "Carpeta de destino");
+            A("Intervalo em dias", "Interval in days", "Intervalo en días");
+            A("Cópias a manter", "Copies to keep", "Copias a conservar");
+            A("Confira o intervalo e a quantidade de cópias.", "Check interval and number of backups.", "Revisa el intervalo y la cantidad de copias.");
+            A("{0} jogos • {1} • {2} erros", "{0} games • {1} • {2} errors", "{0} juegos • {1} • {2} errores");
+            A("Escolha uma pasta fora dos saves e dos dados do aplicativo.", "Choose a folder outside saves and app data.", "Elige una carpeta fuera de los datos y partidas.");
+            A("Espaço livre insuficiente.", "Not enough free space.", "Espacio libre insuficiente.");
+            A("Feche o emulador, faça backup e copie o conteúdo de jogos/<jogo>/atual ou vN para a pasta de saves. Confira os hashes no manifesto.json.", "Close the emulator, back up and copy jogos/<game>/atual or vN contents to the save folder. Check hashes in manifesto.json.", "Cierra el emulador, haz una copia y copia el contenido de jogos/<juego>/atual o vN a la carpeta de partidas. Verifica los hashes en manifesto.json.");
+            A("Voltar de um .zip…", "Restore from a .zip…", "Restaurar desde un .zip…");
+            A("Fazer backup, restaurar aqui e enviar como versão nova?", "Back up, restore here and upload as a new version?", "¿Hacer una copia, restaurar aquí y subir como versión nueva?");
+            A("Restaurar na nuvem, criando o jogo se necessário?", "Restore in the cloud, creating the game if needed?", "¿Restaurar en la nube y crear el juego si es necesario?");
+            A("Espaço usado", "Storage used", "Espacio usado");
+            A("{0} livres", "{0} free", "{0} libres");
+            A("Limpar versões antigas…", "Clean up old versions…", "Limpiar versiones antiguas…");
+            A("Remover versões {0} e liberar {1} em pacotes? Não dá para desfazer.", "Remove versions {0} and free {1} in packages? This cannot be undone.", "¿Eliminar versiones {0} y liberar {1} en paquetes? No se puede deshacer.");
+            A("Versões antigas removidas de {0}.", "Old versions removed from {0}.", "Versiones antiguas eliminadas de {0}.");
+            A("Nuvem {0} • atual {1} • antigas {2} • para sempre {3} • outros {4} • aparelho {5} • cópias {6}", "Cloud {0} • current {1} • old {2} • pinned {3} • other {4} • device {5} • backups {6}", "Nube {0} • actual {1} • antiguas {2} • fijadas {3} • otros {4} • dispositivo {5} • copias {6}");
+            A("Baixar ao abrir o jogo", "Download on launch", "Descargar al abrir el juego");
+            A("O save mudou durante o download. Confira antes de continuar.", "The save changed during download. Check before continuing.", "La partida cambió durante la descarga. Revisa antes de continuar.");
+            A("{0}: a nuvem tem um save mais novo. Feche e abra de novo.", "{0}: the cloud has a newer save. Close and reopen.", "{0}: hay una partida más nueva en la nube. Cierra y vuelve a abrir.");
+            A("Procurar jogos neste Deck", "Find games on this Deck", "Buscar juegos en este Deck");
+            A("Desligue o Steam Cloud antes de sincronizar.", "Disable Steam Cloud before syncing.", "Desactiva Steam Cloud antes de sincronizar.");
+            A("Ligar ao da nuvem", "Link to cloud game", "Vincular al de la nube");
+            A("Fez backup e desligou outros sincronizadores desta pasta?", "Did you back up and disable other sync services for this folder?", "¿Hiciste una copia y desactivaste otros sincronizadores de esta carpeta?");
+            A("Nenhum save novo encontrado.", "No new saves found.", "No se encontraron partidas nuevas.");
+            A("Fulldex pela rede", "FullDex over the network", "FullDex por red");
+            A("Antes de ligar, faça backup dos saves no Switch ou celular e desligue a nuvem própria do Fulldex. Já fez isso?", "Back up Switch or phone saves and disable FullDex cloud first. Done?", "Haz una copia en Switch o móvil y desactiva la nube de FullDex. ¿Listo?");
+            A("Só na rede de casa. No Switch ou celular, feche o Fulldex, copie estas opções para settings/cloud.ini e reabra o jogo. No PC, mantenha a nuvem do Fulldex desligada.", "Home network only. Close FullDex on Switch or mobile, copy these options to settings/cloud.ini and reopen the game. Keep FullDex cloud disabled on PC.", "Solo red doméstica. Cierra FullDex en Switch o móvil, copia estas opciones en settings/cloud.ini y abre el juego. Mantén desactivada la nube de FullDex en el PC.");
+            A("Copiar opções do Fulldex", "Copy FullDex settings", "Copiar opciones de FullDex");
+            A("{0}: muitas senhas erradas. Aguarde 5 minutos.", "{0}: too many wrong passwords. Wait 5 minutes.", "{0}: demasiadas contraseñas incorrectas. Espera 5 minutos.");
+            A("{0}: confira o usuário e a senha.", "{0}: check username and password.", "{0}: revisa el usuario y la contraseña.");
             // ---------- tempo ----------
             A("agora mesmo", "just now", "ahora mismo");
             A("há {0} min", "{0} min ago", "hace {0} min");
@@ -591,9 +629,9 @@ namespace GameModeSync
             A("Novo código", "New code", "Código nuevo");
             A("Não consegui abrir a porta {0} ({1}). Outra coisa pode estar usando: troque a porta.", "Couldn't open port {0} ({1}). Something else may be using it: change the port.", "No pude abrir el puerto {0} ({1}). Puede que otra cosa lo esté usando: cambia el puerto.");
             A("O GameModeSync ainda não tem o jogo do 3DS: adicione o Azahar ou o Citra (Jogos → Procurar jogos neste PC).", "GameModeSync doesn't have the 3DS game yet: add Azahar or Citra (Games → Find games on this PC).", "GameModeSync aún no tiene el juego de la 3DS: añade Azahar o Citra (Juegos → Buscar juegos en este PC).");
-            A("O app GameModeHub do 3DS manda o save que você exportou no Checkpoint DIRETO para a nuvem; o Azahar/Citra dos PCs baixa de lá. Para jogar no 3DS, você puxa o save mais novo pelo próprio app do 3DS.",
-              "The GameModeHub 3DS app sends the save you exported in Checkpoint STRAIGHT to the cloud; Azahar/Citra on your PCs download it from there. To play on the 3DS, you pull the newest save with the 3DS app itself.",
-              "La app GameModeHub de la 3DS manda la partida que exportaste en Checkpoint DIRECTO a la nube; Azahar/Citra de los PC la descargan de allí. Para jugar en la 3DS, traes la partida más nueva con la propia app de la 3DS.");
+            A("O app GameModeSync do 3DS manda o save que você exportou no Checkpoint DIRETO para a nuvem; o Azahar/Citra dos PCs baixa de lá. Para jogar no 3DS, você puxa o save mais novo pelo próprio app do 3DS.",
+              "The GameModeSync 3DS app sends the save you exported in Checkpoint STRAIGHT to the cloud; Azahar/Citra on your PCs download it from there. To play on the 3DS, you pull the newest save with the 3DS app itself.",
+              "La app GameModeSync de la 3DS manda la partida que exportaste en Checkpoint DIRECTO a la nube; Azahar/Citra de los PC la descargan de allí. Para jugar en la 3DS, traes la partida más nueva con la propia app de la 3DS.");
             A("O servidor não está ligado.", "The server isn't on.", "El servidor no está activado.");
             A("Os saves do 3DS vão para o jogo \"{0}\" da nuvem.", "3DS saves go to the cloud game \"{0}\".", "Las partidas de la 3DS van al juego \"{0}\" de la nube.");
             A("Outro programa (GameModeHub ou outra janela) está cuidando do automático: o servidor liga só nele.", "Another program (GameModeHub or another window) is handling automatic sync: the server only runs there.", "Otro programa (GameModeHub u otra ventana) se encarga del automático: el servidor solo se activa allí.");
@@ -804,9 +842,9 @@ namespace GameModeSync
             A("Nuvem, mais novo ({0})", "Cloud, newest ({0})", "Nube, la más nueva ({0})");
             A("Nuvem, versão {0} ({1})", "Cloud, version {0} ({1})", "Nube, versión {0} ({1})");
             A("Não há emulador aqui: o save está na nuvem.", "There's no emulator here: the save is in the cloud.", "Aquí no hay emulador: la partida está en la nube.");
-            A("O app GameModeHub do Switch manda o save do jogo DIRETO para a nuvem (jogo \"Saves do Switch\"). Para jogar no Switch, você traz o save mais novo pelo app do Switch e restaura pelo JKSV.",
-              "The GameModeHub Switch app sends the game's save STRAIGHT to the cloud (game \"Saves do Switch\"). To play on the Switch, bring the newest save with the Switch app and restore it with JKSV.",
-              "La app GameModeHub del Switch manda la partida DIRECTO a la nube (juego \"Saves do Switch\"). Para jugar en el Switch, trae la partida más nueva con la app del Switch y restáurala con JKSV.");
+            A("O app GameModeSync do Switch manda o save do jogo DIRETO para a nuvem (jogo \"Saves do Switch\"). Para jogar no Switch, você traz o save mais novo pelo app do Switch e restaura pelo JKSV.",
+              "The GameModeSync Switch app sends the game's save STRAIGHT to the cloud (game \"Saves do Switch\"). To play on the Switch, bring the newest save with the Switch app and restore it with JKSV.",
+              "La app GameModeSync del Switch manda la partida DIRECTO a la nube (juego \"Saves do Switch\"). Para jugar en el Switch, trae la partida más nueva con la app del Switch y restáurala con JKSV.");
             A("Servidor ligado. No 3DS ou no Switch, abra o app e pareie com:", "Server on. On the 3DS or the Switch, open the app and pair with:", "Servidor activado. En la 3DS o el Switch, abre la app y empareja con:");
             A("arquivo repetido: {0}", "repeated file: {0}", "archivo repetido: {0}");
             A("código de jogo inválido", "invalid game code", "código de juego no válido");

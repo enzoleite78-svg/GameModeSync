@@ -1,4 +1,4 @@
-﻿// ======================================================================================================
+// ======================================================================================================
 //  ARQUIVO: GameModeSync/Testes/Program.cs
 //  Testes do motor do GameModeSync com dois aparelhos de mentira ("PC" e "Deck") e uma pasta que faz o papel da nuvem,
 //  tudo numa pasta temporária (nunca toca saves de verdade). Cada cenário confere uma regra de docs/MOTOR-PROPRIO.md.
@@ -20,6 +20,15 @@ static class Program
 
     static async Task<int> Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "azahar-teste")
+        {
+            var pasta = Environment.GetEnvironmentVariable("GMS_DADOS");
+            if (Environment.GetEnvironmentVariable("GMS_SERVIDOR_LOCAL") != "1" || string.IsNullOrEmpty(pasta) ||
+                Directory.Exists(pasta) || !Directory.Exists(args[1]) || Directory.Exists(Path.Combine(args[1],"sdmc"))) return 1;
+            _raiz = pasta;
+            await Ponte3dsTeste(args[1]);
+            return _falhas == 0 ? 0 : 1;
+        }
         if (args.Length == 2 && args[0] == "cenario") { await Cenario(args[1]); return 0; }
         // empacotar para o Linux: tar.gz com permissão de executar (o tar do Windows não guarda isso). Uso: tar <saida.tar.gz> <pasta dentro> <arquivos...>
         if (args.Length >= 4 && args[0] == "tar") { Empacotar(args[1], args[2], args.Skip(3).ToArray()); return 0; }
@@ -44,6 +53,8 @@ static class Program
         try
         {
             await Basico();
+            await ZipTeste();
+            await EspacoTeste();
             await Conflito();
             await Protecoes();
             await Versoes();
@@ -121,6 +132,135 @@ static class Program
     static void Escrever(string pasta, string nome, string texto) { var f = Path.Combine(pasta, nome); Directory.CreateDirectory(Path.GetDirectoryName(f)); File.WriteAllText(f, texto); }
     static string Ler(string pasta, string nome) { var f = Path.Combine(pasta, nome); return File.Exists(f) ? File.ReadAllText(f) : null; }
     static async Task<Situacao> Sit(Aparelho a, string id) => (await a.M.VerTodosAsync()).First(e => e.Id == id).Situacao;
+
+    sealed class CancelarZip(System.Threading.CancellationTokenSource c) : IProgress<(int,int,string)>
+    {
+        public void Report((int,int,string) x) { if (x.Item1 == 1) c.Cancel(); }
+    }
+
+    static async Task EspacoTeste()
+    {
+        var (pc,_,nuvem) = Montar();
+        var m = pc.M;
+        Escrever(pc.Saves,"igual.sav","sempre");
+        var (id,_) = await m.CriarJogoAsync("Espaço",pc.Saves);
+        for (int i=1; i<=4; i++)
+        {
+            Escrever(pc.Saves,"muda.sav","save " + i);
+            await m.SincronizarAsync(id);
+        }
+        var antigo = await m.EspacoDoJogoAsync(id);
+        await m.MarcarVersaoAsync(id,2,true);
+        try { await m.LimparAntigasAsync(antigo); Conferir(false,"Limpeza com etiqueta velha"); }
+        catch (IOException) { Conferir(true,"Recusa limpeza com etiqueta velha"); }
+        var pasta = Path.Combine(m.Ambiente.PastaBackups,"Espaço-" + id[..6]);
+        Escrever(pasta,"a/x","123"); Escrever(pasta,"b/y","1234");
+        var alheio = Path.Combine(nuvem,"GameModeSync","jogos",id,"p1-notas.zip");
+        File.WriteAllText(alheio,"preservar");
+        var antes = (await m.EspacoTotalAsync()).Jogos.Single();
+        var itens = await m.Provedor.ListarComTamanhoAsync("jogos/"+id);
+        var dir = Path.Combine(nuvem,"GameModeSync","jogos",id);
+        Conferir(itens.All(x => x.Bytes == new FileInfo(Path.Combine(dir,x.Nome)).Length) && antes.Nuvem == itens.Sum(x => x.Bytes)
+            && antes.Copias == 7 && antes.Fixas > 0 && antes.Liberar > 0,"Espaço real sem duplicar pacotes, cópias e fixas");
+        await m.LimparAntigasAsync(antes);
+        Conferir(File.ReadAllText(alheio) == "preservar","Limpeza ignora arquivo sem vínculo com versões antigas");
+        var depois = (await m.EspacoTotalAsync()).Jogos.Single();
+        var j = await m.JogoAsync(id);
+        Conferir(depois.Atual == antes.Atual && depois.Fixas == antes.Fixas && j.Anteriores.Single().Numero == 2 &&
+            antes.Liberar == antes.Antigas - depois.Antigas && await m.ConferirNaNuvemAsync(j) == null,"Limpeza preserva atual e fixas e libera a previsão de pacotes");
+    }
+
+    static async Task ZipTeste()
+    {
+        var (pc,deck,nuvem) = Montar();
+        var m = pc.M;
+        string id = null;
+        for (int i = 0; i < 3; i++)
+        {
+            var dir = i == 0 ? pc.Saves : pc.Saves + i;
+            Escrever(dir,"sub/a.sav","valor" + i);
+            var (j,_) = await m.CriarJogoAsync("Jogo " + i,dir);
+            await m.SincronizarAsync(j);
+            if (i == 0)
+            {
+                id = j;
+                await m.MarcarVersaoAsync(j,1,true);
+                Escrever(dir,"sub/a.sav","novo");
+                await m.SincronizarAsync(j);
+            }
+            if (i == 2)
+            {
+                var raiz = Path.Combine(nuvem,"GameModeSync","jogos",j);
+                var jogo = await m.JogoAsync(j);
+                var v = jogo.Atual;
+                ZipFile.CreateFromDirectory(dir,Path.Combine(raiz,"v000001-legado.zip"));
+                File.Delete(Path.Combine(raiz,v.Arquivos[0].Pacote));
+                jogo.Formato = 1;
+                v.Zip = "v000001-legado.zip";
+                v.Arquivos[0].Pacote = v.Arquivos[0].Entrada = null;
+                File.WriteAllText(Path.Combine(raiz,"jogo.json"),System.Text.Json.JsonSerializer.Serialize(jogo,System.Text.Json.JsonSerializerOptions.Web));
+            }
+        }
+        var pasta = Path.Combine(_raiz,"exportados");
+        var zip = Path.Combine(pasta,"manual.zip");
+        var r = await Exportador.ExportarAsync(m,zip,new(VersoesZip.ParaSempre));
+        Conferir(r.Jogos.Count == 3 && r.Jogos.All(x => x.Erro == null) && r.Jogos.Sum(x => x.Versoes.Count) == 4,"ZIP atual, para sempre e legado");
+        using (var z = ZipFile.OpenRead(zip))
+            foreach (var j in await m.JogosDaNuvemAsync())
+                foreach (var v in j.Anteriores.Append(j.Atual))
+                    foreach (var a in v.Arquivos)
+                    {
+                        var e = z.GetEntry($"jogos/{j.Nome}/" + (v == j.Atual ? "atual/" : "v1/") + a.Caminho);
+                        using var f = e.Open();
+                        Conferir(e.Length == a.Tamanho && Pastas.Hash(f,e.Length).sha == a.Sha256,"ZIP confere com jogo.json");
+                    }
+        try { await Exportador.ExportarAsync(m,Path.Combine(pc.Saves,"x.zip"),new()); Conferir(false,"ZIP em save"); }
+        catch (IOException) { Conferir(true,"ZIP recusado dentro do save"); }
+        using var c = new System.Threading.CancellationTokenSource();
+        try { await Exportador.ExportarAsync(m,zip+".zip",new(),new CancelarZip(c),c.Token); }
+        catch (OperationCanceledException) { }
+        Conferir(c.IsCancellationRequested && Directory.GetFiles(pasta).Length == 1,"ZIP cancelado sem parcial");
+        var estado = m.Ambiente.Estado;
+        estado.ExportarAuto = true; estado.ExportarPasta = pasta;
+        for (int d=1; d<=3; d++) Escrever(pasta,$"GameModeSync-2020-01-0{d}.zip","backup");
+        await Exportador.AutomaticoAsync(m);
+        Conferir(!File.Exists(Path.Combine(pasta,Exportador.Nome)),"ZIP ainda no prazo");
+        estado.ExportarUltimoUtc = null;
+        await Exportador.AutomaticoAsync(m);
+        Conferir(File.Exists(zip) && File.Exists(Path.Combine(pasta,Exportador.Nome)) && Directory.GetFiles(pasta).Length == 4,"ZIP automático mantém 3 e o manual");
+        var escolhido = Importador.Conferir(zip).Jogos.Single(j => j.Id == id);
+        m.TrocarProcessos(id,new[] { System.Diagnostics.Process.GetCurrentProcess().ProcessName });
+        Conferir(!(await Importador.VoltarAsync(m,zip,escolhido,1)).Ok && Ler(pc.Saves,"sub/a.sav") == "novo","ZIP bloqueado com emulador aberto");
+        m.TrocarProcessos(id,Array.Empty<string>());
+        Escrever(pc.Saves,"extra.sav","extra");
+        var volta = await Importador.VoltarAsync(m,zip,escolhido,1);
+        Conferir(volta.Ok && Ler(pc.Saves,"sub/a.sav") == "valor0" && Ler(pc.Saves,"extra.sav") == "extra" &&
+            (await m.JogoAsync(id)).Atual.Motivo == "voltou-zip","ZIP volta sem apagar extras: " + volta.Mensagem);
+        Conferir(m.CopiasLocais(id).Any(x => Ler(x.Pasta,"sub/a.sav") == "novo"),"ZIP guarda o save atual");
+        var legado = r.Jogos.Single(x => x.Nome == "Jogo 2");
+        var arquivoLegado = Path.Combine(nuvem,"GameModeSync","jogos",legado.Id,"v000001-legado.zip");
+        Conferir((await m.EspacoDoJogoAsync(legado.Id)).Atual == new FileInfo(arquivoLegado).Length,"Espaço do formato 1");
+        Conferir(!(await Importador.VoltarAsync(m,arquivoLegado,escolhido,1)).Ok,"ZIP sem manifesto recusado");
+        var novo = Montar().pc.M;
+        var recuperado = await Importador.VoltarAsync(novo,zip,escolhido,1);
+        var criado = (await novo.JogosDaNuvemAsync()).SingleOrDefault();
+        Conferir(recuperado.Ok && criado?.Atual?.Motivo == "voltou-zip" && await novo.ConferirNaNuvemAsync(criado) == null,
+            "ZIP cria jogo sem vínculo na nuvem de teste");
+        File.WriteAllText(Path.Combine(nuvem,"GameModeSync","jogos",legado.Id,"v000001-legado.zip"),"danificado");
+        var parcial = await Exportador.ExportarAsync(m,Path.Combine(pasta,"parcial.zip"),new());
+        Conferir(parcial.Jogos.Count(x => x.Erro == null) == 2,"Exportação isola jogo danificado");
+        var original = File.ReadAllBytes(zip);
+        try { await Exportador.ExportarAsync(m,zip,new()); } catch (IOException) { }
+        Conferir(original.SequenceEqual(File.ReadAllBytes(zip)),"Exportação incompleta preserva ZIP anterior");
+        using (var z = ZipFile.Open(zip,ZipArchiveMode.Update))
+        {
+            var nome = "jogos/Jogo 0/v1/sub/a.sav";
+            z.GetEntry(nome).Delete();
+            using var w = new StreamWriter(z.CreateEntry(nome).Open());
+            w.Write("outro0");
+        }
+        Conferir(!(await Importador.VoltarAsync(m,zip,escolhido,1)).Ok,"ZIP adulterado recusado");
+    }
 
     static async Task Basico()
     {
@@ -311,6 +451,7 @@ static class Program
         File.Delete(Path.Combine(pc.Saves, "Azahar (3DS)", "save.sav"));
         var sd2 = Path.Combine(deck.Saves, "Pokémon (Fulldex)"); Escrever(sd2, "heartgold.sav", "pokemon");
         var (idp, _) = await deck.M.CriarJogoAsync("Pokémon (Fulldex)", sd2); await deck.M.SincronizarAsync(idp);
+        await Exportador.ExportarAsync(pc.M,Path.Combine(b,"copias",Exportador.Nome),new(VersoesZip.Todas));
         Console.WriteLine(Path.Combine(b, "PC", "dados"));
     }
 
@@ -328,6 +469,20 @@ static class Program
         Nucleo nuc = null;
         try
         {
+            var sd = Path.Combine(casa,"sd");
+            Escrever(casa,".local/share/Steam/steamapps/libraryfolders.vdf","\"path\" \"" + sd + "\"");
+            Escrever(sd,"steamapps/appmanifest_42.acf","\"appid\" \"42\" \"name\" \"Teste\"");
+            Escrever(sd,"steamapps/compatdata/42/pfx/drive_c/users/steamuser/Documents/Teste/a.sav","pc");
+            Escrever(casa,".local/share/Teste/a.sav","deck");
+            var yaml = Path.Combine(casa,"manifest.yaml");
+            File.WriteAllText(yaml,"Teste:\n  steam:\n    id: 42\n  cloud:\n    steam: true\n  files:\n    <xdgData>/Teste:\n      tags:\n        - save\n      when:\n        - os: linux\n    <winDocuments>/Teste:\n      tags:\n        - save\n    <home>/.local/share:\n      tags:\n        - save\n");
+            Environment.SetEnvironmentVariable("GMS_LUDUSAVI_TESTE",yaml);
+            try
+            {
+                var steam = DetectorLinux.JogosSteam(casa);
+                Conferir(steam.Count == 2 && steam.All(a => a.SteamCloud && a.SteamId == 42) && steam.Any(a => a.Pasta.Contains("compatdata")),"Deck Steam + Proton no SD e Linux, sem pasta larga");
+            }
+            finally { Environment.SetEnvironmentVariable("GMS_LUDUSAVI_TESTE",null); }
             var lugares = DetectorLinux.Procurar();
             Conferir(lugares.Any(l => l.Pasta == raSaves && l.Nome.StartsWith("RetroArch (saves)") && l.Processos.Contains("retroarch")) && lugares.Any(l => l.Nome.StartsWith("Cemu")), "EmuDeck: acha as pastas de ~/Emulation/saves (com o programa de cada uma)");
             Conferir(lugares.Any(l => l.Pasta == dolphin && l.Nome == "Dolphin (GameCube)") && lugares.Any(l => l.Pasta == azahar) && lugares.Any(l => l.Pasta == eden && l.Processos.Contains("eden")), "Flatpak e AppImage: Dolphin, Azahar (com * no caminho) e Eden");
@@ -372,8 +527,23 @@ static class Program
             Escrever(pc.Saves, "mario.srm", "pc de novo"); await pc.M.SincronizarAsync(id); Escrever(deck.Saves, "mario.srm", "deck de novo");
             var e1 = await Api("GET", "/api/estado");
             Conferir(e1.GetProperty("jogos")[0].GetProperty("situacao").GetString() == "Conflito", "Mudou nos dois: o plugin mostra conflito (" + e1.GetProperty("jogos")[0].GetProperty("situacao").GetString() + ")");
+            deck.M.TrocarProcessos(id,["retroarch"]);
+            const string abrir = "/api/abrindo?exe=Emulation/tools/launchers/retroarch.sh";
+            Conferir((await Api("POST",abrir)).GetProperty("avisos").GetArrayLength() == 1 && Ler(deck.Saves,"mario.srm") == "deck de novo","Abrir não resolve conflito");
             var r3 = await Api("POST", $"/api/enviar?id={id}");
             Conferir(r3.GetProperty("ok").GetBoolean() && (await pc.M.JogoAsync(id)).Atual.NomeAparelho == deck.M.Ambiente.Estado.NomeAparelho, "\"Vale o do Deck\": o save do Deck vai para a nuvem");
+
+            await pc.M.SincronizarAsync(id);
+            Escrever(pc.Saves,"mario.srm","antes de abrir"); await pc.M.SincronizarAsync(id);
+            Conferir((await Api("POST","/api/abrindo?exe=nada")).GetProperty("baixados").GetArrayLength() == 0,"Atalho não corresponde");
+            await Api("POST","/api/baixar-ao-abrir?ativo=0");
+            Conferir((await Api("POST",abrir)).GetProperty("baixados").GetArrayLength() == 0,"Abrir desligado");
+            await Api("POST","/api/baixar-ao-abrir?ativo=1");
+            deck.M.TrocarProcessos(id,["retroarch",System.Diagnostics.Process.GetCurrentProcess().ProcessName]);
+            Conferir((await Api("POST",abrir)).GetProperty("avisos").GetArrayLength() == 1 && Ler(deck.Saves,"mario.srm") == "deck de novo","Aberto só avisa");
+            deck.M.TrocarProcessos(id,["retroarch"]);
+            Conferir((await Api("POST",abrir)).GetProperty("baixados").GetArrayLength() == 1 && Ler(deck.Saves,"mario.srm") == "antes de abrir"
+                && deck.M.CopiasLocais(id).Any(c => Ler(c.Pasta,"mario.srm") == "deck de novo"),"Baixa antes de abrir com backup");
 
             // cofre do login (Linux)
             var cofre = new CofreLinux(Path.Combine(casa, "cofre")); Directory.CreateDirectory(Path.Combine(casa, "cofre"));
@@ -561,6 +731,23 @@ static class Program
             var r = await http.SendAsync(req);
             return ((int)r.StatusCode, await r.Content.ReadAsStringAsync(), r);
         }
+        amb.Mudar(e => e.FulldexLigado=true);
+        var fulldex = new PonteFulldex(amb,()=>pc.M);
+        srv.Fulldex=fulldex;
+        var loginFd="Basic "+Convert.ToBase64String(Encoding.UTF8.GetBytes("fulldex:"+fulldex.Senha));
+        const string fd="/fulldex/heartgold.sav";
+        var conteudo=Encoding.UTF8.GetBytes("meu save");
+        Conferir((await Pedir("PUT",fd,conteudo,loginFd)).st == 201 && (await Pedir("GET",fd,login:loginFd)).txt=="meu save","FullDex PUT e GET");
+        var meta=(await Pedir("GET",fd+".json",login:loginFd)).txt;
+        Conferir(meta.Contains("fnv64-") && (await Pedir("PUT",fd+".json",Encoding.UTF8.GetBytes(meta),loginFd)).st==204 &&
+            (await pc.M.JogoAsync(amb.Estado.FulldexJogo)).Atual.Numero==1,"FullDex metadados não viram save");
+        var brancoFd=new byte[8192+16]; brancoFd[^1]=4;
+        Conferir((await Pedir("PUT",fd,brancoFd,loginFd)).st==409 && (await Pedir("DELETE",fd,login:loginFd)).st==405 &&
+            (await Pedir("GET",fd,login:loginFd)).txt=="meu save","FullDex recusa em branco com relógio e exclusão");
+        Conferir((await Pedir("GET","/fulldex/..%2fx.sav",login:loginFd)).st==400,"FullDex recusa travessia");
+        for (int i=0;i<20;i++) await Pedir("GET",fd,login:"errado");
+        Conferir((await Pedir("GET",fd,login:loginFd)).st==429,"FullDex bloqueia senha errada sem bloquear RetroArch");
+
         string Md5(string s) => Convert.ToHexString(System.Security.Cryptography.MD5.HashData(Encoding.UTF8.GetBytes(s))).ToLowerInvariant();
         async Task<JogoNuvem> Nuvem(string nome) => (await pc.M.JogosDaNuvemAsync()).FirstOrDefault(x => x.Nome == nome);
 
@@ -677,6 +864,9 @@ static class Program
         const string Z = "0100F2C0115B6000";
         var r1 = await Enviar(Z, "Enzo", new() { ["main"] = Encoding.UTF8.GetBytes("zelda versão 1"), ["sub/x.dat"] = Encoding.UTF8.GetBytes("extra"), ["vazio.bin"] = Array.Empty<byte>() });
         Conferir(r1.StartsWith("OK\tguardado\t"), "Envia (com pasta e arquivo de 0 byte) e confirma: \"guardado\" na nuvem");
+        var estadoSwitch = (await Pedir("GET","/switch/estado")).txt.Trim().Split('\t');
+        Conferir(estadoSwitch.Length == 8 && estadoSwitch[0] == Z+"/Enzo" && estadoSwitch[1].Length == 64 &&
+            estadoSwitch[1] == estadoSwitch[2] && estadoSwitch[5] == estadoSwitch[6],"Switch estado por usuário e último envio");
         var jogo = (await pc.M.JogosDaNuvemAsync()).Single(x => x.Nome == "Saves do Switch");
         Conferir(jogo.Atual.Arquivos.Any(a => a.Caminho == $"{Z}/Enzo/main") && jogo.Atual.Arquivos.Any(a => a.Caminho == $"{Z}/Enzo/sub/x.dat") && jogo.Atual.NomeAparelho == "Nintendo Switch (Enzo)", "Na nuvem: jogo \"Saves do Switch\" criado sozinho, pasta código/usuário");
         var r2 = await Enviar(Z, "Enzo", new() { ["main"] = Encoding.UTF8.GetBytes("zelda versão 2"), ["sub/x.dat"] = Encoding.UTF8.GetBytes("extra"), ["vazio.bin"] = Array.Empty<byte>() });
@@ -705,7 +895,7 @@ static class Program
     }
 
     /// <summary>[18] 0.8: 3DS de mentira conversando pela rede com o servidor do GameModeSync.</summary>
-    static async Task Ponte3dsTeste()
+    static async Task Ponte3dsTeste(string azahar = null)
     {
         Console.WriteLine("\n[18] 3DS pela rede (0.8)");
         var (pc, deck, _) = Montar();
@@ -736,12 +926,24 @@ static class Program
         Conferir(par.st == 200 && token.Length > 20 && pc.M.Ambiente.Estado.Pareados.Any(x => x.Nome == "Nintendo 3DS"), "Pareia com o código certo e guarda o aparelho");
         Conferir((await Pedir("GET", "/3ds/jogos")).st == 401 && (await Pedir("GET", "/3ds/jogos", token: token, origem: true)).st == 403, "Sem token = recusa; pedido de site (Origin) = recusa");
 
+        if (azahar != null)
+        {
+            Escrever(azahar,"sdmc/3ds/GameModeHub3DS/config.txt",$"127.0.0.1\n{porta}\n{token}\n14181F\n0\n");
+            Escrever(azahar,"sdmc/3ds/Checkpoint/saves/0x0055D Jogo de teste/Backup/main","save do console");
+            Escrever(azahar,"sdmc/3ds/Checkpoint/saves/0x00308 Segundo jogo/Backup/main","outro jogo");
+            Console.WriteLine("Azahar portátil pronto.");
+            for (int i=0;i<900 && !File.Exists(Path.Combine(azahar,"encerrar"));i++) await Task.Delay(1000);
+            srv.Dispose();
+            return;
+        }
         var lista = await Pedir("GET", "/3ds/jogos", token: token);
         Conferir(lista.st == 200 && lista.txt.Contains("{\"id\":\"00055d00\"") && lista.txt.Contains("\"curto\":\"0055D\"") && lista.txt.Contains("\"nome\":\"main\""), "Lista os jogos da NUVEM no formato que o app do 3DS entende");
 
         // 3DS -> nuvem
         var env = await Pedir("POST", "/3ds/enviar?id=0x55D&nome=main&jogo=Pokemon%20Y&limpar=1", Encoding.UTF8.GetBytes("jogou no 3ds"), token);
         var conf = await Pedir("POST", "/3ds/confirmar?id=0x55D", Array.Empty<byte>(), token);
+        var estado3ds = (await Pedir("GET","/3ds/estado",null,token)).txt.Split('\n').Single(l => l.StartsWith("00055d00")).Split('\t');
+        Conferir(estado3ds.Length == 8 && estado3ds[1].Length == 64 && estado3ds[1] == estado3ds[2] && estado3ds[5] == estado3ds[6],"3DS estado e último envio");
         Conferir(env.st == 200 && conf.st == 200 && conf.txt.Contains("Pokemon Y"), "3DS envia o save e confirma: \"foi para a nuvem\"");
         var jn = (await pc.M.JogosDaNuvemAsync()).Single(x => x.Id == id);
         Conferir(jn.Atual.NomeAparelho == "Nintendo 3DS" && jn.Atual.Arquivos.Any(a => a.Caminho == "00055d00/data/00000001/main") && jn.Atual.Arquivos.Any(a => a.Caminho == "00030800/data/00000001/main"), "Na nuvem: versão nova \"de Nintendo 3DS\" com o save trocado e o outro jogo intacto");
@@ -801,6 +1003,7 @@ static class Program
         doc["atual"]["zip"] = velhoZip;
         foreach (var a in doc["atual"]["arquivos"].AsArray()) { a.AsObject().Remove("pacote"); a.AsObject().Remove("entrada"); }
         File.WriteAllText(Path.Combine(dirJogo, "jogo.json"), doc.ToJsonString());
+        Conferir((await pc2.M.EspacoDoJogoAsync(id2)).Atual == new FileInfo(Path.Combine(dirJogo,velhoZip)).Length,"Espaço do formato 1");
         await deck2.M.LigarAsync(id2, deck2.Saves);
         Conferir((await deck2.M.SincronizarAsync(id2)).Ok && Ler(deck2.Saves, "b.sav") == "velho b", "Versão no formato velho (zip inteiro) continua baixando");
         Escrever(pc2.Saves, "a.sav", "novo a"); await pc2.M.SincronizarAsync(id2);
@@ -914,6 +1117,8 @@ static class Program
     {
         Console.WriteLine("\n[14] App desatualizado (0.5.1)");
         var (pc, deck, nuvemV) = Montar();
+        pc.M.Ambiente.VersaoApp = new Version(0,9,1);
+        Conferir(pc.M.EhMaisNovo(new AparelhoInfo { Id="outro", Versao="0.10.0" }),"Trava numérica: 0.10.0 é mais nova que 0.9.1");
         pc.M.Ambiente.VersaoApp = new Version(0, 5, 1); deck.M.Ambiente.VersaoApp = new Version(0, 5, 1);
         Escrever(pc.Saves, "s.sav", "v1");
         var (id, _) = await pc.M.CriarJogoAsync("Versões", pc.Saves); await pc.M.SincronizarAsync(id);

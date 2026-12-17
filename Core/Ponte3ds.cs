@@ -26,7 +26,7 @@ namespace GameModeSync
 {
     public sealed class Ponte3ds
     {
-        public static readonly string[] Rotas = { "/3ds/jogos", "/3ds/baixar", "/3ds/enviar", "/3ds/confirmar" };
+        public static readonly string[] Rotas = { "/3ds/estado", "/3ds/jogos", "/3ds/baixar", "/3ds/enviar", "/3ds/confirmar" };
         public static readonly string[] Uploads = { "/3ds/enviar" };
         static readonly Regex NomeValido = new(@"^[A-Za-z0-9._\- ]{1,64}$", RegexOptions.Compiled);
 
@@ -67,6 +67,7 @@ namespace GameModeSync
             {
                 switch (p.Caminho)
                 {
+                    case "/3ds/estado" when p.Metodo == "GET": return await EstadoConsole.Ler(m,id,p,true);
                     case "/3ds/jogos": return await Listar(m, id);
                     case "/3ds/baixar": return await Baixar(m, id, p.Q("id"), p.Q("nome"));
                     case "/3ds/enviar":
@@ -74,7 +75,7 @@ namespace GameModeSync
                         return await Receber(m, id, p);
                     case "/3ds/confirmar":
                         if (p.Metodo != "POST") return Servidor.Erro(L.T("use POST"), 405);
-                        return await Confirmar(m, id, p.Q("id"));
+                        return await Confirmar(m, id, p.Q("id"),p);
                     default: return null;
                 }
             }
@@ -189,7 +190,7 @@ namespace GameModeSync
             return local != null ? AcharTitulo(local, codigo) : null;
         }
 
-        async Task<Servidor.Resposta> Confirmar(Motor m, string id, string codigo)
+        async Task<Servidor.Resposta> Confirmar(Motor m, string id, string codigo,Servidor.Pedido p)
         {
             var titulo = await Titulo(m, id, codigo);
             if (titulo == null) return Servidor.Erro(L.T("jogo não encontrado"), 404);
@@ -198,6 +199,7 @@ namespace GameModeSync
             var nomeJogo = Nomes().TryGetValue(titulo, out var nn) && nn.Length > 0 ? nn : titulo;
             var (erro, versao) = await m.SubstituirNaNuvemAsync(id, $"{titulo}/data/00000001", st, "Nintendo 3DS", "3ds");
             if (erro != null) return Servidor.Json(new { ok = false, erro, resumo = erro }, 400);
+            EstadoConsole.Registrar(m,p,titulo,st);
             try { Directory.Delete(st, true); } catch { }
             _espelhoEm = DateTime.MinValue;
             var resumo = L.F("{0} foi para a nuvem (versão {1}). O Azahar/Citra dos PCs baixa sozinho.", nomeJogo, versao);
