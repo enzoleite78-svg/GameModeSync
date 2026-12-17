@@ -14,8 +14,13 @@ type Jogo = { id: string; nome: string; situacao: string; cor: string; texto: st
 type Estado = { baixarAoAbrir?: boolean; ok: boolean; erro?: string; versao?: string; aparelho?: string; nuvem?: string; automatico?: boolean; rodando?: boolean; proximo?: number; jogos?: Jogo[] };
 type Resposta = { ok: boolean; mensagem?: string; erro?: string };
 
-const abrindo = callable<[string,string,string], { ok: boolean; baixados?: string[]; avisos?: string[] }>("abrindo");
+type Versao = { numero: number; data: string; aparelho: string; paraSempre: boolean };
+const versoes = callable<[string], Resposta & { versoes?: Versao[] }>("versoes");
+const voltar = callable<[string, number], Resposta>("voltar");
+let aberto: { appid: string; ids: string[]; nome: string } | undefined;
+const abrindo = callable<[string,string,string], { ok: boolean; jogos?: string[]; baixados?: string[]; avisos?: string[] }>("abrindo");
 const configurar = callable<[boolean], Resposta>("baixar_ao_abrir");
+const reconexao = callable<[], { quando?: number; enviados?: number }>("reconexao");
 const lerEstado = callable<[], Estado>("estado");
 const sincronizar = callable<[string], Resposta>("sincronizar");
 const pendentes = callable<[string], Resposta>("pendentes");
@@ -26,6 +31,8 @@ const baixar = callable<[string], Resposta>("baixar");
 const idioma = (navigator.language || "pt").slice(0, 2);
 const TXT: Record<string, Record<string, string>> = {
   pt: {
+    reconectou: "save(s) enviado(s) depois que a internet voltou",
+    agora: "Jogando agora", este: "Sincronizar este jogo", antigas: "Versões anteriores", vazio: "Sem versões anteriores", confirmar: "O save de agora vira cópia de segurança. Continuar?",
     abrir: "Baixar ao abrir o jogo", recebido: "Save novo baixado",
     desligado: "O GameModeSync não está rodando neste Deck. No Modo Desktop, abra o app GameModeSync → Configurações → Steam Deck → Instalar.",
     semToken: "Abra o app GameModeSync uma vez no Modo Desktop e clique em Instalar (Configurações → Steam Deck).",
@@ -38,6 +45,8 @@ const TXT: Record<string, Record<string, string>> = {
     continuar: "Continuar", cancelar: "Cancelar", feito: "Pronto", problema: "Não deu certo",
   },
   en: {
+    reconectou: "save(s) uploaded after reconnecting",
+    agora: "Now playing", este: "Sync this game", antigas: "Previous versions", vazio: "No previous versions", confirmar: "Your current save will be backed up. Continue?",
     abrir: "Download on launch", recebido: "New save downloaded",
     desligado: "GameModeSync isn't running on this Deck. In Desktop Mode, open the GameModeSync app → Settings → Steam Deck → Install.",
     semToken: "Open the GameModeSync app once in Desktop Mode and click Install (Settings → Steam Deck).",
@@ -50,6 +59,8 @@ const TXT: Record<string, Record<string, string>> = {
     continuar: "Continue", cancelar: "Cancel", feito: "Done", problema: "It didn't work",
   },
   es: {
+    reconectou: "partida(s) enviada(s) al volver internet",
+    agora: "Jugando ahora", este: "Sincronizar este juego", antigas: "Versiones anteriores", vazio: "Sin versiones anteriores", confirmar: "Se guardará una copia de la partida actual. ¿Continuar?",
     abrir: "Descargar al abrir el juego", recebido: "Partida nueva descargada",
     desligado: "GameModeSync no está funcionando en este Deck. En el Modo Escritorio, abre la app GameModeSync → Configuración → Steam Deck → Instalar.",
     semToken: "Abre la app GameModeSync una vez en el Modo Escritorio y haz clic en Instalar (Configuración → Steam Deck).",
@@ -76,6 +87,7 @@ function perguntar(titulo: string, texto: string, sim: () => void) {
 
 function Conteudo() {
   const [estado, setEstado] = useState<Estado | null>(null);
+  const [lista, setLista] = useState<{ id: string; itens: Versao[] }>();
   const [ocupado, setOcupado] = useState(false);
 
   const atualizar = async () => { try { setEstado(await lerEstado()); } catch { setEstado({ ok: false, erro: "desligado" }); } };
@@ -95,6 +107,11 @@ function Conteudo() {
   const auto = !estado?.automatico ? t("desligadoAuto") : estado?.rodando ? t("sincronizando") : `${t("proximo")} ${Math.floor(seg / 60)} min ${seg % 60} s`;
   return (
     <>
+      {estado?.jogos?.filter(j => aberto?.ids.includes(j.id)).map(j =>
+        <PanelSection key={j.id} title={t("agora") + ": " + (aberto?.nome || j.nome)}>
+          <PanelSectionRow><Field label={j.nome} description={<span style={{color: CORES[j.cor]}}>● {j.texto}</span>} /></PanelSectionRow>
+          <PanelSectionRow><ButtonItem layout="below" disabled={ocupado} onClick={() => fazer(() => sincronizar(j.id))}>{t("este")}</ButtonItem></PanelSectionRow>
+        </PanelSection>)}
       <PanelSection title="GameModeSync">
         <PanelSectionRow><Field label={estado?.aparelho ?? "…"} description={estado?.nuvem ?? ""} /></PanelSectionRow>
         <PanelSectionRow><ButtonItem layout="below" disabled={ocupado || estado?.baixarAoAbrir === undefined} onClick={() => fazer(() => configurar(!estado?.baixarAoAbrir))}>{estado?.baixarAoAbrir ? "✓ " : "○ "}{t("abrir")}</ButtonItem></PanelSectionRow>
@@ -117,6 +134,21 @@ function Conteudo() {
               }
               bottomSeparator="none"
             />
+            <ButtonItem layout="below" disabled={ocupado} onClick={async () => {
+              if (lista?.id === j.id) { setLista(undefined); return; }
+              setOcupado(true);
+              try {
+                const r = await versoes(j.id);
+                if (r.ok) setLista({ id: j.id, itens: r.versoes ?? [] }); else avisar(r);
+              } catch { avisar({ok:false}); } finally { setOcupado(false); }
+            }}>{t("antigas")}</ButtonItem>
+            {lista?.id === j.id && (lista.itens.length ? lista.itens.map(v =>
+              <ButtonItem key={v.numero} layout="below" disabled={ocupado} onClick={() =>
+                perguntar(j.nome + " · v" + v.numero, t("confirmar"), () => {
+                  setLista(undefined); void fazer(() => voltar(j.id,v.numero));
+                })}>
+                {v.paraSempre ? "★ " : ""}v{v.numero} · {new Date(v.data).toLocaleString()} · {v.aparelho}
+              </ButtonItem>) : <Field description={t("vazio")} />)}
             {j.situacao === "Conflito" || j.situacao === "Estranho" ? (
               <>
                 <ButtonItem layout="below" disabled={ocupado} onClick={() => perguntar(j.nome, t("confDeck"), () => fazer(() => enviar(j.id)))}>{t("ficarDeck")}</ButtonItem>
@@ -133,13 +165,25 @@ function Conteudo() {
 }
 
 export default definePlugin(() => {
+  let visto = Date.now();
+  const aviso = setInterval(async () => {
+    try {
+      const r = await reconexao();
+      if (r.quando && r.quando > visto && r.enviados) {
+        visto = r.quando;
+        avisar({ok:true, mensagem: r.enviados + " " + t("reconectou")});
+      }
+    } catch { /* Serviço ainda indisponível. */ }
+  }, 30000);
   const registro = window.SteamClient?.Apps?.RegisterForGameActionStart?.((_acao, appid, tipo) => {
     // a Steam manda "LaunchApp" ao apertar Jogar (outros valores: desinstalar, atualizar...)
     if (!/^(launch(app)?|run|play)$/i.test(tipo)) return;
     const app = window.appStore?.GetAppOverviewByAppID(Number(appid));
     const d = window.appDetailsStore?.GetAppDetails(Number(appid));
     const exe = [d?.strShortcutExe, d?.strShortcutLaunchOptions, d?.strLaunchOptions].filter(Boolean).join(" ");
+    const atual = aberto = { appid: String(appid), nome: app?.display_name ?? "", ids: [] as string[] };
     void abrindo(String(appid), app?.display_name ?? "", exe).then(r => {
+      if (aberto === atual) atual.ids = r.jogos ?? [];
       if (r.baixados?.length) avisar({ ok: true, mensagem: t("recebido") + " • " + r.baixados.join(", ") });
       for (const mensagem of r.avisos ?? []) avisar({ ok: false, mensagem });
     }).catch(() => avisar({ ok: false, mensagem: t("desligado") }));
@@ -149,6 +193,6 @@ export default definePlugin(() => {
   titleView: <div className={staticClasses.Title}>GameModeSync</div>,
   content: <Conteudo />,
   icon: <FaSync />,
-  onDismount() { registro?.unregister(); },
+  onDismount() { clearInterval(aviso); registro?.unregister(); },
   });
 });

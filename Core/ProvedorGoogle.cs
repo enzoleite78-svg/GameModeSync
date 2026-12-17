@@ -262,7 +262,7 @@ namespace GameModeSync
                 using var resp = await _http.SendAsync(put, ct);
                 if (resp.IsSuccessStatusCode) return;
                 if (tentativa < 3 && Passageiro(resp.StatusCode)) { await Task.Delay(Espera(tentativa), ct); continue; }
-                throw new HttpRequestException(await Descrever(resp, ct));
+                throw new HttpRequestException(await Descrever(resp, ct),null,resp.StatusCode);
             }
         }
 
@@ -295,7 +295,7 @@ namespace GameModeSync
                 var msg = await Descrever(resp, ct);
                 resp.Dispose();
                 if (resp.StatusCode == HttpStatusCode.NotFound) _pastas.Clear();   // pasta apagada no navegador: procura de novo da próxima vez
-                throw new HttpRequestException(msg);
+                throw new HttpRequestException(msg,null,resp.StatusCode);
             }
         }
 

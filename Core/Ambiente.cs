@@ -48,6 +48,8 @@ namespace GameModeSync
 
         // ---------------- histórico deste aparelho (historico.json, as 1000 últimas) ----------------
         readonly object _lockHist = new();
+        public event Action HistoricoMudou;
+
         string ArquivoHistorico => Path.Combine(Pasta, "historico.json");
 
         public void Anotar(EntradaHistorico e)
@@ -62,6 +64,7 @@ namespace GameModeSync
                     var tmp = ArquivoHistorico + ".tmp";
                     File.WriteAllBytes(tmp, Json.Bytes(l));
                     File.Move(tmp, ArquivoHistorico, true);
+                    HistoricoMudou?.Invoke();
                 }
                 catch (Exception ex) { Registro.Erro(L.F("Não consegui anotar no histórico: {0}", ex.Message)); }
             }

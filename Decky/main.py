@@ -56,6 +56,9 @@ class Plugin:
     async def baixar_ao_abrir(self, ativo):
         return await _chamar("POST", "/api/baixar-ao-abrir?ativo=" + ("1" if ativo else "0"))
 
+    async def reconexao(self):
+        return await _chamar("GET", "/api/reconexao")
+
     async def estado(self):
         return await _chamar("GET", "/api/estado")
 
@@ -64,6 +67,12 @@ class Plugin:
 
     async def pendentes(self, tipo="enviar"):
         return await _chamar("POST", "/api/pendentes?tipo=" + ("baixar" if tipo == "baixar" else "enviar"))
+
+    async def versoes(self, jogo):
+        return await _chamar("GET", "/api/versoes?id=" + _id(jogo))
+
+    async def voltar(self, jogo, numero):
+        return await _chamar("POST", "/api/voltar?id=" + _id(jogo) + "&v=" + str(int(numero)))
 
     async def enviar(self, jogo):
         return await _chamar("POST", "/api/enviar?id=" + _id(jogo))

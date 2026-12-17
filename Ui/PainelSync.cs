@@ -71,7 +71,8 @@ namespace GameModeSync.Ui
             Host = host;
             L.Usar(Ambiente.Estado.Idioma);
             Estilo.Aplicar(Ambiente.Estado.Tema);
-            Ambiente.Registro.AoRegistrar += l => Dispatcher.BeginInvoke(() => MostrarLinha(l));
+            Ambiente.Registro.AoRegistrar += l => Dispatcher.BeginInvoke(() => _atualizarAtividade?.Invoke());
+            Ambiente.HistoricoMudou += () => Dispatcher.BeginInvoke(() => _atualizarAtividade?.Invoke());
 
             _dono = Ambiente.TentarSerDono();
             Montar();
@@ -79,6 +80,7 @@ namespace GameModeSync.Ui
             _relogio.Interval = TimeSpan.FromSeconds(30);
             _relogio.Tick += async (_, _) => await Tique();
             _relogio.Start();
+            System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += RedeMudou;
             _segundos.Interval = TimeSpan.FromSeconds(1);
             _segundos.Tick += (_, _) => AtualizarTextoAuto();
             _segundos.Start();
@@ -95,6 +97,7 @@ namespace GameModeSync.Ui
         /// <summary>Quem hospeda chama ao fechar: para o automático e solta a trava de dono.</summary>
         public void Fechar()
         {
+            System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged -= RedeMudou;
             _relogio.Stop(); _segundos.Stop(); _vigia.Stop();
             _servidor?.Dispose(); _servidor = null;
             _dono?.Dispose(); _dono = null;
@@ -129,7 +132,7 @@ namespace GameModeSync.Ui
             _auto = Estilo.Txt("", 12, Estilo.Fraco);
             _registro = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Estilo.Fraco, FontSize = 12 };
             ScrollViewer.SetHorizontalScrollBarVisibility(_registro, ScrollBarVisibility.Disabled);   // linhas longas quebram em vez de rolar para o lado
-            foreach (var l in Ambiente.Registro.Ultimas()) MostrarLinha(l);
+            _atualizarAtividade = null;
             _lista = new StackPanel();
             AbrirAba(_aba);
             AtualizarTextoAuto();
@@ -182,12 +185,33 @@ namespace GameModeSync.Ui
             return g;
         }
 
+        Action _atualizarAtividade;
         UIElement PaginaAtividade()
         {
             var d = new DockPanel { Margin = new Thickness(20, 12, 20, 12) };
             var t = Estilo.Txt(L.T("O que o GameModeSync fez neste aparelho (as mais novas em cima). Em amarelo: problemas e avisos."), 12, Estilo.Fraco);
             t.Margin = new Thickness(0, 0, 0, 8);
             DockPanel.SetDock(t, Dock.Top); d.Children.Add(t);
+            var jogos = new Atividade(Ambiente).Jogos.OrderBy(j => j.Value).ToArray();
+            var filtro = new ComboBox { ItemsSource = new[] { L.T("Tudo"), L.T("Só problemas") }.Concat(jogos.Select(j => j.Value)).ToArray(),
+                SelectedIndex = 0, Foreground = Brushes.Black, Width = 240, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0,0,0,10) };
+            DockPanel.SetDock(filtro,Dock.Top);
+            d.Children.Add(filtro);
+            _atualizarAtividade = () =>
+            {
+                if (_aba != Aba.Atividade) return;
+                _registro.Items.Clear();
+                int i = filtro.SelectedIndex;
+                foreach (var dia in new Atividade(Ambiente).Dias(i == 1,i >= 2 ? jogos[i-2].Key : null))
+                {
+                    _registro.Items.Add(Estilo.Txt(dia.Titulo,15,Estilo.Texto,true));
+                    foreach (var linha in dia.Itens)
+                        _registro.Items.Add(Estilo.Txt($"{linha.Hora:HH:mm} — {linha.Texto}",13,linha.Problema ? Estilo.Amarelo : Estilo.Texto));
+                }
+                if (_registro.Items.Count == 0) _registro.Items.Add(Estilo.Txt(L.T("Nada ainda.")));
+            };
+            filtro.SelectionChanged += (_,_) => _atualizarAtividade?.Invoke();
+            _atualizarAtividade();
             d.Children.Add(new Border { BorderBrush = Estilo.Borda, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Background = Estilo.Cartao, Padding = new Thickness(4), Child = _registro });
             return d;
         }
@@ -288,6 +312,20 @@ namespace GameModeSync.Ui
             }, true), Estilo.Botao(L.T("Cancelar"), () => cancel?.Cancel())));
             p.Children.Add(barra);
             p.Children.Add(info);
+            var saude = Estilo.Txt(Motor.ResumoSaude());
+            p.Children.Add(saude);
+            p.Children.Add(Estilo.Botao(L.T("Conferir agora"), async () =>
+            {
+                var motor = Motor;
+                if (motor == null) return;
+                saude.Text = "…";
+                try
+                {
+                    await Task.Run(() => motor.ConferirSaudeAsync());
+                    saude.Text = motor.ResumoSaude() + "\n" + string.Join("\n", motor.Ambiente.Estado.SaudeProblemas);
+                }
+                catch (Exception ex) { saude.Text = ex.Message; }
+            }));
             p.Children.Add(rel);
             p.Children.Add(Estilo.Linha(Estilo.Botao(L.T("Voltar de um .zip…"), async () =>
             {
@@ -526,12 +564,7 @@ namespace GameModeSync.Ui
             if (Dono != null) { Dono.Background = Estilo.Fundo; Estilo.BarraDeTitulo(Dono); }
         }
 
-        void MostrarLinha(Registro.Linha l)
-        {
-            if (_registro == null || _registro.Items.OfType<TextBlock>().Any(t => ReferenceEquals(t.Tag, l))) return;   // a mesma linha nunca entra duas vezes
-            _registro.Items.Insert(0, new TextBlock { Tag = l, Text = $"{L.Data(l.Quando)}  {l.Texto}", Foreground = l.Problema ? Estilo.Amarelo : Estilo.Fraco, TextWrapping = TextWrapping.Wrap });
-            while (_registro.Items.Count > 200) _registro.Items.RemoveAt(_registro.Items.Count - 1);
-        }
+
 
         // =============================== NUVEM ===============================
         static readonly System.Net.Http.HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(15) };
@@ -568,6 +601,10 @@ namespace GameModeSync.Ui
                 }
             }
             catch (Exception ex) { Ambiente.Registro.Erro(L.F("Não consegui abrir a nuvem: {0}", ex.Message)); }
+            if (Motor != null) Motor.ProblemaSaude += texto =>
+            {
+                if (Ambiente.Estado.AvisarProblemas) Dispatcher.InvokeAsync(() => Host?.Notificar?.Invoke("GameModeSync", texto));
+            };
             MostrarNuvem(aviso ?? (Motor == null ? L.T("Nuvem: ainda não escolhida.") : TextoNuvem(Motor.Provedor.Nome)));
             _ = Motor?.AnunciarAparelhoAsync().ContinueWith(t => { if (t.Exception != null) Ambiente.Registro.Erro(L.F("Nuvem fora do ar: {0}", t.Exception.InnerException?.Message)); });
             AtualizarTextoAuto();
@@ -626,11 +663,28 @@ namespace GameModeSync.Ui
             _auto.Text = L.F("Automático: a cada {0} min · próxima verificação {1}", e.MinutosAutomatico, quando);
         }
 
+        void RedeMudou(object sender, System.Net.NetworkInformation.NetworkAvailabilityEventArgs e)
+        {
+            if (e.IsAvailable) Dispatcher.InvokeAsync(() => { if (Motor?.SemRede == true) _ = Tique(); });
+        }
+
         async Task Tique()
         {
             if (Motor == null) return;
             if (_dono == null) { _dono = Ambiente.TentarSerDono(); AtualizarTextoAuto(); }
             if (DateTime.UtcNow - _ultimoAnuncio > TimeSpan.FromMinutes(30)) { _ultimoAnuncio = DateTime.UtcNow; _ = Motor.AnunciarAparelhoAsync().ContinueWith(_ => { }); }
+            if (Motor.SemRede && _dono != null && !_cicloRodando)
+            {
+                _cicloRodando = true;
+                try
+                {
+                    if (await Motor.TentarReconectarAsync()) _proximoCiclo = DateTime.Now.AddMinutes(Math.Max(1,Ambiente.Estado.MinutosAutomatico));
+                    await Atualizar();
+                }
+                catch (Exception ex) { Ambiente.Registro.Erro(ex.Message); }
+                finally { _cicloRodando = false; }
+                return;
+            }
             // o "bilhetinho": outro aparelho enviou algo? então sincroniza JÁ (sem esperar os minutos do automático)
             bool chegou = false;
             if (_dono != null && Ambiente.Estado.AutomaticoLigado && !_cicloRodando)
@@ -736,7 +790,7 @@ namespace GameModeSync.Ui
                         if (procs.Count > 0 && (x.Processos?.Count ?? 0) == 0) x.Processos = procs;
                     });
                     if (procs.Count > 0)
-                        Ambiente.Registro.Info(L.F("\"{0}\": programa descoberto sozinho: {1}", _ultimos?.FirstOrDefault(j => j.Id == id)?.Nome ?? id, string.Join(", ", procs)));
+                        Ambiente.Registro.Info(L.F("\"{0}\": programa descoberto sozinho: {1}", _ultimos?.FirstOrDefault(j => j.Id == id)?.Nome ?? Ambiente.Jogo(id)?.NomeConhecido ?? id, string.Join(", ", procs)));
                 }
             }
             catch (Exception ex) { Ambiente.Registro.Erro(L.F("Não consegui descobrir o programa dos jogos: {0}", ex.Message)); }
@@ -1287,6 +1341,7 @@ namespace GameModeSync.Ui
                 case Situacao.Enviar or Situacao.Baixar or Situacao.Juntar when !auto || !Ambiente.Estado.AutomaticoLigado:
                     return (IMao, Estilo.Amarelo, j.Situacao == Situacao.Enviar ? L.T("Manual: precisa enviar") : j.Situacao == Situacao.Baixar ? L.T("Manual: precisa baixar") : L.T("Manual: precisa juntar"), false);
                 case Situacao.Juntar: return (IGira, Estilo.Azul, L.T("Vai juntar"), false);
+                case Situacao.EsperandoInternet: return (IAviso,Estilo.Amarelo,L.T("Esperando internet"),false);
                 case Situacao.Estranho: return (IAviso, Estilo.Amarelo, L.T("Save estranho: confira"), false);
                 case Situacao.Enviar: return (ISobe, Estilo.Azul, L.T("Vai enviar"), false);
                 case Situacao.Baixar: return (IDesce, Estilo.Azul, L.T("Vai baixar"), false);
@@ -2095,6 +2150,8 @@ namespace GameModeSync.Ui
             var auto = Estilo.Marcar(L.T("Automático (vale para todos os aparelhos)"), j.Nuvem?.Automatico ?? true);
             p.Children.Add(auto);
             TextBox procs = null;
+            var reducao = Estilo.Marcar(L.T("Não avisar quando o save diminuir"), j.Local?.IgnorarReducao == true);
+            if (j.Local != null) p.Children.Add(reducao);
             TextBox copiasJogo = null;
             string modo = j.Local?.Modo;
             if (j.Local != null)
@@ -2132,6 +2189,7 @@ namespace GameModeSync.Ui
                         copias = c;
                     }
                     if (procs != null) Motor.TrocarProcessos(j.Id, procs.Text.Split(','));
+                    if (j.Local != null) Ambiente.Mudar(s => j.Local.IgnorarReducao = reducao.IsChecked == true);
                     if (copiasJogo != null) Motor.TrocarCopias(j.Id, copias);
                     if (j.Local != null) Motor.TrocarModo(j.Id, modo);
                     w.Close(); await Atualizar();
@@ -2199,6 +2257,7 @@ namespace GameModeSync.Ui
                         png2.Save(f2);
                     }
                 }
+                if (Environment.GetEnvironmentVariable("GMS_FOTO_ABAS") == "1") continue;
                 // a janela "Procurar jogos neste PC" (sem esperar clique; use GMS_RAIZES_TESTE e GMS_LUDUSAVI_TESTE)
                 var jp = AbrirProcura(false);
                 if (jp != null)

@@ -9,6 +9,24 @@ namespace GameModeSync
     {
         static Traducoes()
         {
+            A("Não avisar quando o save diminuir", "Do not warn when this save shrinks", "No avisar cuando la partida disminuya");
+            A("O save daqui ficou muito menor que o da nuvem ({0} → {1}). Confira antes de enviar.", "The local save is much smaller than the cloud save ({0} → {1}). Check before uploading.", "La partida local es mucho menor que la de la nube ({0} → {1}). Revisa antes de enviar.");
+            A("Última conferência: {0} • {1}", "Last check: {0} • {1}", "Última comprobación: {0} • {1}");
+            A("{0} problema(s)", "{0} issue(s)", "{0} problema(s)");
+            A("Tudo certo", "All good", "Todo correcto");
+            A("Falta um pacote de {0} na nuvem (versão {1}).", "Missing cloud package for {0} (version {1}).", "Falta un paquete de {0} en la nube (versión {1}).");
+            A("A versão {0} para sempre de {1} falhou na conferência: {2}", "Pinned version {0} of {1} failed verification: {2}", "La versión fija {0} de {1} no pasó la comprobación: {2}");
+            A("Falha ao conferir cópias: {0}", "Backup check failed: {0}", "Error al comprobar copias: {0}");
+            A("Conferir agora", "Check now", "Comprobar ahora");
+            A("Esperando internet", "Waiting for internet", "Esperando conexión");
+            A("{0} save(s) enviado(s) depois que a internet voltou.", "{0} save(s) uploaded after reconnecting.", "{0} partida(s) enviada(s) al volver internet.");
+            A("Hoje", "Today", "Hoy");
+            A("Ontem", "Yesterday", "Ayer");
+            A("Tudo", "All", "Todo");
+            A("Só problemas", "Issues only", "Solo problemas");
+            A("Nuvem", "Cloud", "Nube");
+            A("{0} baixado de {1} → {2}, {3} (versão {4})", "{0} downloaded from {1} → {2}, {3} (version {4})", "{0} descargado de {1} → {2}, {3} (versión {4})");
+            A("{0} enviado de {1} → {2}, {3} (versão {4})", "{0} uploaded from {1} → {2}, {3} (version {4})", "{0} enviado de {1} → {2}, {3} (versión {4})");
             A("Cópia de tudo (.zip)", "Full backup (.zip)", "Copia completa (.zip)");
             A("Só a atual", "Current only", "Solo la actual");
             A("Atual e para sempre", "Current and pinned", "Actual y para siempre");

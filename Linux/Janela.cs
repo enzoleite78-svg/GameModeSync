@@ -213,7 +213,7 @@ namespace GameModeSync.Linux
                 botoes.Add(E.B(L.T("Sincronizar agora"), () => _ = Sincronizar(j.Id, Escolha.Auto), j.Situacao is Situacao.Enviar or Situacao.Baixar or Situacao.Juntar));
                 if (j.Situacao is Situacao.Conflito or Situacao.Estranho)
                 {
-                    botoes.Add(E.B(L.T("Ficar com o deste aparelho"), async () =>
+                    botoes.Add(E.B(j.Situacao == Situacao.Estranho ? L.T("Enviar mesmo assim") : L.T("Ficar com o deste aparelho"), async () =>
                     {
                         if (await Perguntar(j.Nome, L.T("O save DESTE aparelho vai para a nuvem. O da nuvem vira versão antiga (dá para voltar). Continuar?"))) await Sincronizar(j.Id, Escolha.FicarComEste);
                     }));
@@ -222,7 +222,13 @@ namespace GameModeSync.Linux
                         if (await Perguntar(j.Nome, L.T("O save da NUVEM vem para este aparelho. O deste aparelho fica guardado numa cópia antes. Continuar?"))) await Sincronizar(j.Id, Escolha.FicarComNuvem);
                     }));
                 }
-                botoes.Add(E.B(L.T("Versões…"), () => _ = Versoes(j)));
+                botoes.Add(E.B(L.T("Opções…"), async () =>
+                    {
+                        bool ignorar = await Perguntar(j.Nome, L.T("Não avisar quando o save diminuir") + "?");
+                        Amb.Mudar(s => j.Local.IgnorarReducao = ignorar);
+                        await Atualizar();
+                    }));
+                    botoes.Add(E.B(L.T("Versões…"), () => _ = Versoes(j)));
                 botoes.Add(E.B(L.T("Tirar deste aparelho"), async () =>
                 {
                     if (!await Perguntar(j.Nome, L.T("Tirar este jogo deste aparelho? Nada é apagado: os saves ficam na pasta e na nuvem."))) return;
@@ -388,9 +394,26 @@ namespace GameModeSync.Linux
         Control AbaAtividade()
         {
             var p = new StackPanel { Spacing = 2 };
-            foreach (var l in Amb.Registro.Ultimas().AsEnumerable().Reverse().Take(300))
-                p.Children.Add(E.T(L.Data(l.Quando) + "  " + l.Texto, 13, l.Problema ? E.Cor("vermelho") : E.Fraco));
-            if (p.Children.Count == 0) p.Children.Add(E.T(L.T("Nada ainda."), 13, E.Fraco));
+            var dados = new Atividade(Amb);
+            var jogos = dados.Jogos.OrderBy(j => j.Value).ToArray();
+            var filtro = new ComboBox { ItemsSource = new[] { L.T("Tudo"), L.T("Só problemas") }.Concat(jogos.Select(j => j.Value)).ToArray(), SelectedIndex = 0, Width = 240 };
+            p.Children.Add(filtro);
+            var lista = new StackPanel { Spacing = 6 };
+            p.Children.Add(lista);
+            void Mostrar()
+            {
+                lista.Children.Clear();
+                int i = filtro.SelectedIndex;
+                foreach (var dia in dados.Dias(i == 1,i >= 2 ? jogos[i-2].Key : null))
+                {
+                    lista.Children.Add(E.T(dia.Titulo,16,null,true));
+                    foreach (var linha in dia.Itens)
+                        lista.Children.Add(E.T($"{linha.Hora:HH:mm} — {linha.Texto}",13,linha.Problema ? E.Cor("vermelho") : null));
+                }
+                if (lista.Children.Count == 0) lista.Children.Add(E.T(L.T("Nada ainda."),13,E.Fraco));
+            }
+            filtro.SelectionChanged += (_,_) => Mostrar();
+            Mostrar();
             return p;
         }
 
@@ -437,6 +460,20 @@ namespace GameModeSync.Linux
             }, true), E.B(L.T("Cancelar"), () => cancel?.Cancel())));
             p.Children.Add(barra);
             p.Children.Add(info);
+            var saude = E.T(M.ResumoSaude());
+            p.Children.Add(saude);
+            p.Children.Add(E.B(L.T("Conferir agora"), async () =>
+            {
+                var motor = M;
+                if (motor == null) return;
+                saude.Text = "…";
+                try
+                {
+                    await Task.Run(() => motor.ConferirSaudeAsync());
+                    saude.Text = motor.ResumoSaude() + "\n" + string.Join("\n", motor.Ambiente.Estado.SaudeProblemas);
+                }
+                catch (Exception ex) { saude.Text = ex.Message; }
+            }));
             p.Children.Add(rel);
             p.Children.Add(E.Linha(E.B(L.T("Voltar de um .zip…"), async () =>
             {

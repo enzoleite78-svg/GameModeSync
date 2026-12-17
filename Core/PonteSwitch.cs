@@ -189,7 +189,7 @@ namespace GameModeSync
             if (ret.Arquivos.Count > 0 && ret.EmBranco) return Txt(false, L.T("este save está em branco, não guardei"));
             var usuario = PastaDoUsuario(envio.Usuario);
             var (erro, versao) = await m.SubstituirNaNuvemAsync(id, $"{chave}/{usuario}", st, L.F("Nintendo Switch ({0})", usuario), "switch");
-            if (erro != null) return Txt(false, erro);
+            if (erro != null) return new(409, Encoding.UTF8.GetBytes("ERRO\t" + erro), "text/plain; charset=utf-8");
             EstadoConsole.Registrar(m,p,$"{chave}/{usuario}",st);
             lock (_trava) { _envios.Remove(chave); try { Directory.Delete(st, true); } catch { } }
             var nome = envio.Jogo.Length > 0 ? envio.Jogo : chave;

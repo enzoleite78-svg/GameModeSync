@@ -198,7 +198,7 @@ namespace GameModeSync
             if (!Directory.Exists(st) || Directory.GetFiles(st, "*", SearchOption.AllDirectories).Length == 0) return Servidor.Erro(L.T("nenhum arquivo recebido"));
             var nomeJogo = Nomes().TryGetValue(titulo, out var nn) && nn.Length > 0 ? nn : titulo;
             var (erro, versao) = await m.SubstituirNaNuvemAsync(id, $"{titulo}/data/00000001", st, "Nintendo 3DS", "3ds");
-            if (erro != null) return Servidor.Json(new { ok = false, erro, resumo = erro }, 400);
+            if (erro != null) return Servidor.Json(new { ok = false, erro, resumo = erro }, Pastas.Olhar(st).EmBranco ? 400 : 409);
             EstadoConsole.Registrar(m,p,titulo,st);
             try { Directory.Delete(st, true); } catch { }
             _espelhoEm = DateTime.MinValue;

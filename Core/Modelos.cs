@@ -110,6 +110,8 @@ namespace GameModeSync
     /// <summary>Uma linha do histórico DESTE aparelho (historico.json): o que foi enviado ou baixado, quando e por quê.</summary>
     public sealed class EntradaHistorico
     {
+        public string NomeJogo { get; set; }
+        public string Destino { get; set; }
         public string JogoId { get; set; }
         public DateTime QuandoUtc { get; set; } = DateTime.UtcNow;
         /// <summary>"enviado" ou "baixado".</summary>
@@ -127,6 +129,14 @@ namespace GameModeSync
     public sealed class EstadoLocal
     {
         public bool BaixarAoAbrir { get; set; } = true;
+        public DateTime? SaudeVerificadaUtc { get; set; }
+        public DateTime? SaudeUltimaLeveUtc { get; set; }
+        public DateTime? SaudeUltimaCompletaUtc { get; set; }
+        public DateTime? SaudeUltimoZipUtc { get; set; }
+        public DateTime? SaudeTentarUtc { get; set; }
+        public int SaudeProximoJogo { get; set; }
+        public List<string> SaudeProblemas { get; set; } = new();
+        public Dictionary<string,string> SaudePorGrupo { get; set; } = new();
         public bool ExportarAuto { get; set; }
         public string ExportarPasta { get; set; }
         public int ExportarCadaDias { get; set; } = 7;
@@ -194,6 +204,8 @@ namespace GameModeSync
 
     public sealed class JogoLocal
     {
+        public string NomeConhecido { get; set; }
+        public bool IgnorarReducao { get; set; }
         public int? SteamId { get; set; }
         public string Id { get; set; }
         public string Pasta { get; set; }

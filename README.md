@@ -40,7 +40,15 @@ Você joga no PC, continua no Steam Deck, passa pelo 3DS... e o save vai junto. 
 - ⚡ **Manda só o que mudou.** Saves grandes não sobem inteiros de novo.
 - 🎮 **Feito para jogar.** Plugin no menu "…" do Steam Deck, notificações no Windows, tema claro e escuro, três idiomas.
 
-## Novidades da 0.10 beta em desenvolvimento
+## Novidades da 0.11 beta em teste
+
+- **Save menor que o esperado.** Se a nuvem tem mais de 64 KB e o save local ficou abaixo de um quarto desse tamanho, o envio automático para. Confira o conteúdo antes de escolher **Enviar mesmo assim**. Para jogos que encolhem normalmente, ajuste o aviso nas opções do jogo.
+- **Conferir agora.** Em Configurações → Cópia de tudo, confira os pacotes da nuvem, as versões marcadas para sempre, os ZIPs automáticos e a leitura das cópias locais. O app avisa se encontrar problemas e deixa a decisão de restaurar com você.
+- **Atividade.** Veja as transferências por dia, com origem, destino, tamanho e versão. Filtre por jogo ou escolha **Só problemas**.
+- **Decky.** O menu destaca o último jogo aberto que o app reconheceu. Para voltar a uma versão anterior, feche o emulador, escolha a versão e confirme. O app guarda uma cópia antes de trocar.
+- **Sem internet.** O automático tenta de novo quando a conexão volta. No Steam Deck, o serviço tenta enviar saves alterados antes da suspensão se conseguir confirmar que o emulador está fechado. Se faltar tempo, tenta de novo ao acordar.
+
+## Recursos da 0.10 beta
 
 - Em **Configurações → Cópia de tudo**, guarde os saves da nuvem em um ZIP. Inclua as versões marcadas para sempre ou o histórico inteiro. A cópia automática vem desligada. Para recuperar um jogo, feche o emulador e escolha **Voltar de um .zip**.
 - **Espaço usado** mostra quanto cada jogo ocupa e quanto dá para liberar. Confira a previsão antes de limpar. A versão atual e as marcadas para sempre ficam protegidas.
@@ -135,7 +143,7 @@ A instalação cria o atalho no menu e um serviço do usuário que deixa o GameM
 
 <p><img src="imagens/3ds-jogos.jpg" width="31%" alt="Lista do 3DS no Azahar"> <img src="imagens/3ds-envio.jpg" width="31%" alt="Envio no Azahar"> <img src="imagens/3ds-volta.jpg" width="31%" alt="Volta ao Checkpoint no Azahar"></p>
 
-Capturas do 3DS no Azahar com saves fictícios. Os novos nomes de download ficam disponíveis quando a versão for publicada.
+Capturas do 3DS no Azahar com saves fictícios.
 
 | Aparelho | Arquivo | Como instalar |
 |---|---|---|

@@ -11,6 +11,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using System.Threading;
 using GameModeSync;
 
 static class Program
@@ -53,6 +54,9 @@ static class Program
         try
         {
             await Basico();
+            AtividadeTeste();
+            await RedeTeste();
+            await SaudeTeste();
             await ZipTeste();
             await EspacoTeste();
             await Conflito();
@@ -136,6 +140,112 @@ static class Program
     sealed class CancelarZip(System.Threading.CancellationTokenSource c) : IProgress<(int,int,string)>
     {
         public void Report((int,int,string) x) { if (x.Item1 == 1) c.Cancel(); }
+    }
+
+    sealed class ProvedorTeste(IProvedor p) : IProvedor
+    {
+        public int Downloads;
+        public Exception Falha;
+        public bool PerderResposta;
+        public string Nome => p.Nome;
+        public Task<Lido> LerAsync(string c,CancellationToken ct=default) => Falha != null ? throw Falha : p.LerAsync(c,ct);
+        public async Task<string> GravarAsync(string c,byte[] d,string et,CancellationToken ct=default)
+        {
+            var resultado = await p.GravarAsync(c,d,et,ct);
+            if (PerderResposta && c.EndsWith("/jogo.json")) throw new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionReset);
+            return resultado;
+        }
+        public Task EnviarArquivoAsync(string c,string a,CancellationToken ct=default) => p.EnviarArquivoAsync(c,a,ct);
+        public Task BaixarArquivoAsync(string c,string a,CancellationToken ct=default) { Downloads++; return p.BaixarArquivoAsync(c,a,ct); }
+        public Task<List<(string Nome,long Bytes)>> ListarComTamanhoAsync(string c,CancellationToken ct=default) => p.ListarComTamanhoAsync(c,ct);
+        public Task<List<string>> ListarAsync(string c,CancellationToken ct=default) => p.ListarAsync(c,ct);
+        public Task ApagarAsync(string c,CancellationToken ct=default) => p.ApagarAsync(c,ct);
+        public Task ApagarPastaAsync(string c,CancellationToken ct=default) => p.ApagarPastaAsync(c,ct);
+    }
+
+    static void AtividadeTeste()
+    {
+        var amb = Montar().pc.M.Ambiente;
+        amb.Anotar(new() { JogoId="abc",NomeJogo="Platinum",Tipo="enviado",Bytes=524288,DeQuem="R4",Destino="Drive",Versao=12,
+            QuandoUtc=DateTime.Today.AddDays(-1).AddHours(12).ToUniversalTime() });
+        amb.Anotar(new() { JogoId="xyz",NomeJogo="Aventura",Tipo="baixado",DeQuem="Deck",Versao=2 });
+        amb.Registro.Erro("Teste de aviso");
+        var a = new Atividade(amb);
+        var dias = a.Dias().ToList();
+        Conferir(dias.Count == 2 && dias[0].Titulo == L.T("Hoje") && dias[1].Titulo == L.T("Ontem"),"Atividade agrupa dias locais");
+        var linha = a.Dias(jogo:"abc").Single().Itens.Single().Texto;
+        Conferir(linha.Contains("Platinum") && linha.Contains("R4 → Drive") && linha.Contains("512") && linha.Contains("12"),"Atividade por jogo com tamanho, origem e versão");
+        Conferir(a.Dias(true).Single().Itens.Single().Problema,"Atividade só problemas");
+    }
+
+    static async Task RedeTeste()
+    {
+        var (pc,_,_) = Montar();
+        var p = new ProvedorTeste(pc.M.Provedor);
+        var m = new Motor(pc.M.Ambiente,p);
+        Escrever(pc.Saves,"save","base");
+        var (id,_) = await m.CriarJogoAsync("Rede",pc.Saves);
+        await m.SincronizarAsync(id);
+        Escrever(pc.Saves,"save","offline");
+        p.Falha = new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.NetworkUnreachable);
+        await m.CicloAutomaticoAsync();
+        Conferir(m.SemRede && (await m.VerTodosAsync()).Single().Situacao == Situacao.EsperandoInternet &&
+            m.FalhaDe(id) == null && !await m.TentarReconectarAsync(),"Rede fora espera sem conflito ou erro vermelho");
+        p.Falha = null;
+        Conferir(await m.TentarReconectarAsync() && !m.SemRede && m.EnviadosAoReconectar == 1 &&
+            (await m.JogoAsync(id)).Atual.Numero == 2,"Primeira sondagem após reconexão envia o pendente");
+        Escrever(pc.Saves,"save","hora de dormir");
+        m.TrocarProcessos(id,[System.Diagnostics.Process.GetCurrentProcess().ProcessName]);
+        await m.AntesDeDormirAsync(default);
+        Conferir((await m.JogoAsync(id)).Atual.Numero == 2,"Suspensão ignora emulador aberto");
+        m.TrocarProcessos(id,["emulador_ficticio_gms"]);
+        await m.AntesDeDormirAsync(default);
+        Conferir((await m.JogoAsync(id)).Atual.Motivo == "dormir","Suspensão envia somente com emulador fechado");
+        p.PerderResposta = true;
+        Escrever(pc.Saves,"save","envio com resposta perdida");
+        await m.SincronizarAsync(id);
+        p.PerderResposta = false;
+        Conferir(m.SemRede && await m.ConferirNaNuvemAsync(await m.JogoAsync(id)) == null,"Resposta perdida mantém pacote já confirmado");
+        await m.TentarReconectarAsync();
+        p.Falha = new IOException("disco");
+        Conferir(!(await m.SincronizarAsync(id)).Ok && !m.SemRede && m.FalhaDe(id) != null,"Erro de disco continua erro");
+    }
+
+    static async Task SaudeTeste()
+    {
+        var (pc,_,nuvem) = Montar();
+        var prov = new ProvedorTeste(pc.M.Provedor);
+        var m = new Motor(pc.M.Ambiente,prov);
+        var e = m.Ambiente.Estado;
+        Escrever(pc.Saves,"a","base de teste");
+        var (id,_) = await m.CriarJogoAsync("Saúde",pc.Saves);
+        await m.SincronizarAsync(id);
+        await m.MarcarVersaoAsync(id,1,true);
+        Escrever(pc.Saves,"a","atual");
+        await m.SincronizarAsync(id);
+        var pacote = Path.Combine(nuvem,"GameModeSync","jogos",id,(await m.JogoAsync(id)).Anteriores.Single().Arquivos.Single().Pacote);
+        var original = File.ReadAllBytes(pacote);
+        e.SaudeUltimaCompletaUtc = DateTime.UtcNow;
+        File.Delete(pacote);
+        await m.ConferirSaudeAsync(manual:false);
+        Conferir(e.SaudeProblemas.Count > 0 && prov.Downloads == 0,"Conferência leve acha pacote ausente sem baixar");
+        File.WriteAllBytes(pacote,original);
+        await m.ConferirSaudeAsync();
+        Conferir(e.SaudeProblemas.Count == 0 && prov.Downloads == 1,"Conferência completa valida versão fixada");
+        using (var zip = ZipFile.Open(pacote,ZipArchiveMode.Update))
+        using (var dados = zip.Entries.Single().Open())
+        {
+            var primeiro = dados.ReadByte();
+            dados.Position = 0;
+            dados.WriteByte((byte)(primeiro ^ 1));
+        }
+        await m.ConferirSaudeAsync();
+        Conferir(e.SaudeProblemas.Count > 0,"Conferência completa acusa byte alterado");
+        File.WriteAllBytes(pacote,original);
+        e.ExportarPasta = Path.Combine(_raiz,"saude");
+        Escrever(e.ExportarPasta,Exportador.Nome,"adulterado");
+        await m.ConferirSaudeAsync();
+        Conferir(e.SaudeProblemas.Any(x => x.Contains(Exportador.Nome)),"Conferência detecta ZIP adulterado");
     }
 
     static async Task EspacoTeste()
@@ -443,6 +553,8 @@ static class Program
             return id;
         }
         await Jogo("Dolphin (Wii)", "em dia");
+        await Jogo("Aventura", new string('x',524288));
+        Escrever(Path.Combine(pc.Saves,"Aventura"),"save.sav",new string('x',32768));
         var c = await Jogo("PCSX2 (PS2)", "base");
         Escrever(Path.Combine(pc.Saves, "PCSX2 (PS2)"), "save.sav", "jogou no PC"); Escrever(Path.Combine(deck.Saves, "PCSX2 (PS2)"), "save.sav", "jogou no Deck"); await deck.M.SincronizarAsync(c);
         var bx = await Jogo("RetroArch", "v1");
@@ -452,6 +564,7 @@ static class Program
         var sd2 = Path.Combine(deck.Saves, "Pokémon (Fulldex)"); Escrever(sd2, "heartgold.sav", "pokemon");
         var (idp, _) = await deck.M.CriarJogoAsync("Pokémon (Fulldex)", sd2); await deck.M.SincronizarAsync(idp);
         await Exportador.ExportarAsync(pc.M,Path.Combine(b,"copias",Exportador.Nome),new(VersoesZip.Todas));
+        await pc.M.ConferirSaudeAsync();
         Console.WriteLine(Path.Combine(b, "PC", "dados"));
     }
 
@@ -544,6 +657,20 @@ static class Program
             deck.M.TrocarProcessos(id,["retroarch"]);
             Conferir((await Api("POST",abrir)).GetProperty("baixados").GetArrayLength() == 1 && Ler(deck.Saves,"mario.srm") == "antes de abrir"
                 && deck.M.CopiasLocais(id).Any(c => Ler(c.Pasta,"mario.srm") == "deck de novo"),"Baixa antes de abrir com backup");
+
+            var rotaLista = "/api/versoes?id=" + id;
+            var anteriores = (await Api("GET",rotaLista)).GetProperty("versoes");
+            var v = anteriores[0];
+            Conferir(v.GetProperty("numero").GetInt32() > 0 && v.TryGetProperty("aparelho",out _) &&
+                v.TryGetProperty("data",out _) && v.TryGetProperty("paraSempre",out _),"Decky lista versões anteriores");
+            var voltar = "/api/voltar?id=" + id + "&v=" + v.GetProperty("numero").GetInt32();
+            Conferir((int)(await http.GetAsync(rotaLista)).StatusCode == 401 &&
+                (int)(await http.PostAsync(voltar,new System.Net.Http.ByteArrayContent([]))).StatusCode == 401,"Decky protege versões e restauração sem token");
+            deck.M.TrocarProcessos(id,[System.Diagnostics.Process.GetCurrentProcess().ProcessName]);
+            Conferir(!(await Api("POST",voltar)).GetProperty("ok").GetBoolean() && Ler(deck.Saves,"mario.srm") == "antes de abrir","Decky não volta com emulador aberto");
+            deck.M.TrocarProcessos(id,["retroarch"]);
+            Conferir((await Api("POST",voltar)).GetProperty("ok").GetBoolean() && Ler(deck.Saves,"mario.srm") == "deck de novo" &&
+                deck.M.CopiasLocais(id).Any(c => Ler(c.Pasta,"mario.srm") == "antes de abrir"),"Decky volta versão com backup");
 
             // cofre do login (Linux)
             var cofre = new CofreLinux(Path.Combine(casa, "cofre")); Directory.CreateDirectory(Path.Combine(casa, "cofre"));
@@ -847,6 +974,7 @@ static class Program
         var j0 = await Pedir("GET", "/switch/jogos");
         Conferir(j0.st == 200 && j0.txt.StartsWith("E\t") && !j0.txt.Contains("\nJ\t"), "Lista em texto (linha E) e nenhum jogo ainda");
 
+        int statusEnvio = 0;
         string Hex(byte[] b) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(b));
         async Task<string> Enviar(string chave, string usuario, Dictionary<string, byte[]> arquivos, string shaErrado = null)
         {
@@ -859,7 +987,9 @@ static class Program
                 var e = await Pedir("POST", $"/switch/enviar?id={chave}&sha={shaErrado ?? Hex(dados)}&nome={Uri.EscapeDataString(nome)}", dados.Length == 0 ? null : dados);
                 if (!e.txt.StartsWith("OK")) return e.txt;
             }
-            return (await Pedir("POST", $"/switch/confirmar?id={chave}&quieto=0")).txt;
+            var fim = await Pedir("POST", $"/switch/confirmar?id={chave}&quieto=0");
+            statusEnvio = fim.st;
+            return fim.txt;
         }
         const string Z = "0100F2C0115B6000";
         var r1 = await Enviar(Z, "Enzo", new() { ["main"] = Encoding.UTF8.GetBytes("zelda versão 1"), ["sub/x.dat"] = Encoding.UTF8.GetBytes("extra"), ["vazio.bin"] = Array.Empty<byte>() });
@@ -891,6 +1021,9 @@ static class Program
         await Pedir("POST", $"/switch/comecar?id={Z}&jogo=Z&usuario=Enzo&n=1&bytes=1");
         Conferir((await Pedir("POST", $"/switch/enviar?id={Z}&sha=00&nome=..%2Ffora", Encoding.UTF8.GetBytes("1"))).txt.StartsWith("ERRO"), "Caminho para fora da pasta: recusa");
         Conferir((await Pedir("GET", $"/switch/baixar?id={Z}&v=n1.2E2E2F2E2E&nome=main")).txt.StartsWith("ERRO"), "Usuário falso com \"../\" na versão: recusa");
+        await Enviar(Z,"Teste",new() { ["main"] = Encoding.UTF8.GetBytes(new string('x',524288)) });
+        var curto = await Enviar(Z,"Teste",new() { ["main"] = Encoding.UTF8.GetBytes("curto") });
+        Conferir(statusEnvio == 409 && curto.StartsWith("ERRO"),"Switch rejeita save encolhido do mesmo usuário");
         srv.Dispose();
     }
 
@@ -1083,14 +1216,25 @@ static class Program
         await pc.M.SincronizarAsync(id, Escolha.FicarComNuvem);
 
         // save estranho: encolheu muito
-        var grande = new string('x', 20000);
+        var grande = new string('x', 512 * 1024);
         Escrever(pc.Saves, Path.Combine("mario", "save.dat"), grande); await pc.M.SincronizarAsync(id);
-        Escrever(pc.Saves, Path.Combine("mario", "save.dat"), "x"); Escrever(pc.Saves, Path.Combine("zelda", "save.dat"), "y");
+        Escrever(pc.Saves, Path.Combine("mario", "save.dat"), new string('x', 32768)); Escrever(pc.Saves, Path.Combine("zelda", "save.dat"), "y");
         Conferir(await Sit(pc, id) == Situacao.Estranho, "Save que encolheu muito: \"save estranho\"");
         var nAntes = (await pc.M.JogosDaNuvemAsync()).Single(x => x.Id == id).Atual.Numero;
+        await pc.M.CicloAutomaticoAsync();
+        Conferir((await pc.M.JogoAsync(id)).Atual.Numero == nAntes,"Automático bloqueia queda de 512 para 32 KB");
         var r = await pc.M.SincronizarAsync(id);
         Conferir(!r.Ok && (await pc.M.JogosDaNuvemAsync()).Single(x => x.Id == id).Atual.Numero == nAntes, "Save estranho não é enviado sozinho");
         Conferir((await pc.M.SincronizarAsync(id, Escolha.FicarComEste)).Ok, "\"Enviar mesmo assim\" envia");
+
+        Conferir(pc.M.CopiasLocais(id).Any(x => x.Motivo == "antes-de-enviar"),"Confirmação guarda cópia");
+        Escrever(pc.Saves,"mario/save.dat",grande);
+        Conferir(await Sit(pc,id) == Situacao.Enviar && (await pc.M.SincronizarAsync(id)).Ok,"Crescimento permitido");
+        Escrever(pc.Saves,"mario/save.dat",grande[..400000]);
+        Conferir(await Sit(pc,id) == Situacao.Enviar,"Queda pequena permitida");
+        Escrever(pc.Saves,"mario/save.dat","x");
+        pc.M.Ambiente.Jogo(id).IgnorarReducao = true;
+        Conferir((await pc.M.SincronizarAsync(id)).Ok,"Exceção individual permite redução");
 
         // só enviar / só baixar
         await deck.M.SincronizarAsync(id, Escolha.FicarComNuvem);

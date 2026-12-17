@@ -236,6 +236,7 @@ namespace GameModeSync
                     Recebido?.Invoke(null, L.F("RetroArch: recusei um save em branco ({0}).", l.Rel));
                     return Txt(409, "refused: blank file over a save with content");
                 }
+                if (existia && l.Topo != null && Reducao(l, temp) is string erro) return Txt(409, erro);
                 if (existia && Pastas.Hash(temp).sha == Pastas.Hash(l.Local).sha) return Txt(204, "");
                 File.Move(temp, l.Local, true); temp = null;
                 if (l.Topo != null) Anotar(l.Topo, l.Dentro, false);
@@ -243,6 +244,10 @@ namespace GameModeSync
             }
             finally { if (temp != null) try { File.Delete(temp); } catch { } }
         }
+
+        string Reducao(Lugar l, string fonte) => _motor()?.ConferirPonte(
+            l.Topo == "saves" ? _amb.Estado.RetroArchSaves : _amb.Estado.RetroArchStates,
+            "RetroArch", new FileInfo(l.Local).Length, new FileInfo(fonte).Length);
 
         void Tirar(Lugar l)
         {
@@ -265,6 +270,7 @@ namespace GameModeSync
             bool existia = File.Exists(para.Local);
             if (existia && !sobrescrever) return Txt(412, "destination exists");
             if (string.Equals(de.Local, para.Local, StringComparison.OrdinalIgnoreCase)) return Txt(403, "same file");
+            if (existia && para.Topo != null && Reducao(para, de.Local) is string erro) return Txt(409, erro);
             File.Copy(de.Local, para.Local, true);
             if (para.Topo != null) Anotar(para.Topo, para.Dentro, false);
             if (mover) Tirar(de);

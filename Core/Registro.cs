@@ -11,7 +11,7 @@ namespace GameModeSync
 {
     public sealed class Registro
     {
-        public sealed record Linha(DateTime Quando, bool Problema, string Texto);
+        public sealed record Linha(DateTime Quando, bool Problema, string Texto, bool Transferencia = false);
 
         readonly string _arquivo;
         readonly object _lock = new();
@@ -20,14 +20,15 @@ namespace GameModeSync
 
         public Registro(string arquivo) => _arquivo = arquivo;
 
+        public void Transferencia(string texto) => Escrever(false, texto, true);
         public void Info(string texto) => Escrever(false, texto);
         public void Erro(string texto) => Escrever(true, texto);
 
         public List<Linha> Ultimas() { lock (_lock) return new List<Linha>(_ultimas); }
 
-        void Escrever(bool problema, string texto)
+        void Escrever(bool problema, string texto, bool transferencia = false)
         {
-            var l = new Linha(DateTime.Now, problema, texto);
+            var l = new Linha(DateTime.Now, problema, texto, transferencia);
             lock (_lock)
             {
                 _ultimas.AddLast(l);

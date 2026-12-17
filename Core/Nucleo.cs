@@ -20,7 +20,7 @@ using System.Threading.Tasks;
 
 namespace GameModeSync
 {
-    public sealed class Nucleo : IDisposable
+    public sealed partial class Nucleo : IDisposable
     {
         public const int PortaApi = 5061;
         public Ambiente Ambiente { get; }
@@ -89,6 +89,8 @@ namespace GameModeSync
         async Task Laco(bool comApi, CancellationToken ct)
         {
             int volta = 0;
+            var anterior = DateTime.UtcNow;
+            bool monitorando = false;
             while (!ct.IsCancellationRequested)
             {
                 try
@@ -97,11 +99,21 @@ namespace GameModeSync
                     if (_dono != null && comApi && _api == null) LigarApi();
                     if (_dono != null && Motor != null)
                     {
-                        await VigiarEmuladores();
-                        if (volta % 6 == 0) await Tique();
+                        if (!monitorando && OperatingSystem.IsLinux() && comApi && Environment.GetEnvironmentVariable("GMS_HOME_TESTE") == null)
+                        {
+                            monitorando = true;
+                            _ = MonitorarSono(ct);
+                        }
+                        var agora = DateTime.UtcNow;
+                        bool acordou = Interlocked.Exchange(ref retomou,0) != 0 || agora-anterior > TimeSpan.FromSeconds(12);
+                        if (acordou) ProximoCiclo = DateTime.Now;
+                        if (acordou || volta % 6 == 0) await Tique();
+                        if (!Motor.SemRede) await VigiarEmuladores();
                     }
                 }
+                catch (Exception ex) when (Motor != null && GameModeSync.Motor.RedeFalhou(ex)) { Motor.EsperarInternet(""); }
                 catch (Exception ex) { Ambiente.Registro.Erro("GameModeSync: " + ex.Message); }
+                anterior = DateTime.UtcNow;
                 volta++;
                 try { await Task.Delay(5000, ct); } catch { break; }
             }
@@ -112,6 +124,11 @@ namespace GameModeSync
         {
             if (Motor == null || _dono == null) return;
             if (DateTime.UtcNow - _ultimoAnuncio > TimeSpan.FromMinutes(30)) { _ultimoAnuncio = DateTime.UtcNow; _ = Motor.AnunciarAparelhoAsync().ContinueWith(_ => { }); }
+            if (Motor.SemRede)
+            {
+                if (await Motor.TentarReconectarAsync()) { ProximoCiclo = DateTime.Now.AddMinutes(Math.Max(1,Ambiente.Estado.MinutosAutomatico)); Mudou?.Invoke(); }
+                return;
+            }
             if (!Ambiente.Estado.AutomaticoLigado && !Ambiente.Estado.ExportarAuto) return;
             bool chegou = false;
             if (!CicloRodando) try { chegou = await Motor.MudouNaNuvemAsync(); } catch { }
@@ -187,6 +204,7 @@ namespace GameModeSync
             {
                 Situacao.EmDia => ("verde", L.T("Sincronizado")),
                 Situacao.Enviar or Situacao.Baixar or Situacao.Juntar when falhou != null => ("vermelho", L.T("Não sincronizou")),
+                Situacao.EsperandoInternet => ("amarelo",L.T("Esperando internet")),
                 Situacao.Enviar when !auto || !Ambiente.Estado.AutomaticoLigado => ("amarelo", L.T("Manual: precisa enviar")),
                 Situacao.Baixar when !auto || !Ambiente.Estado.AutomaticoLigado => ("amarelo", L.T("Manual: precisa baixar")),
                 Situacao.Juntar when !auto || !Ambiente.Estado.AutomaticoLigado => ("amarelo", L.T("Manual: precisa juntar")),
@@ -246,12 +264,13 @@ namespace GameModeSync
 
         async Task<Servidor.Resposta> Abrindo(Servidor.Pedido p)
         {
+            var jogos = Ambiente.Estado.Jogos.Where(l => DetectorLinux.Corresponde(l,p.Q("appid"),p.Q("nome"),p.Q("exe"))).Select(l => l.Id).ToArray();
             var baixados = new List<string>();
             var avisos = new List<string>();
             if (Motor != null && Ambiente.Estado.BaixarAoAbrir)
             foreach (var l in Ambiente.Estado.Jogos.ToArray())
             {
-                if (!DetectorLinux.Corresponde(l,p.Q("appid"),p.Q("nome"),p.Q("exe"))) continue;
+                if (!jogos.Contains(l.Id)) continue;
                 var n = await Motor.JogoAsync(l.Id);
                 if (n == null) continue;
                 var j = Motor.Avaliar(n,l);
@@ -262,7 +281,7 @@ namespace GameModeSync
                 if (r.Ok) { baixados.Add(n.Nome); _avisos.TryRemove(l.Id,out _); }
                 else avisos.Add(Motor.EmuladorAberto(l) != null ? AvisarAbertura(l.Id,n.Nome) : r.Mensagem);
             }
-            return Servidor.Json(new { ok=true, baixados, avisos });
+            return Servidor.Json(new { ok=true, jogos, baixados, avisos });
         }
 
         public async Task<Servidor.Resposta> RotasApi(Servidor.Pedido p)
@@ -273,6 +292,8 @@ namespace GameModeSync
                 case "/api/baixar-ao-abrir" when p.Metodo == "POST":
                     Ambiente.Mudar(e => e.BaixarAoAbrir = p.Q("ativo") == "1");
                     return Servidor.Json(new { ok=true });
+                case "/api/reconexao":
+                    return Servidor.Json(new { ok=true, quando=Motor?.UltimaReconexao ?? 0, enviados=Motor?.EnviadosAoReconectar ?? 0 });
                 case "/api/estado":
                 {
                     var jogos = Motor == null ? new List<EstadoJogo>() : await Motor.VerTodosAsync();
@@ -294,6 +315,23 @@ namespace GameModeSync
                             };
                         }).ToList(),
                     });
+                }
+                case "/api/versoes" when p.Metodo == "GET":
+                case "/api/voltar" when p.Metodo == "POST":
+                {
+                    var id = p.Q("id");
+                    var motor = Motor;
+                    if (motor == null || string.IsNullOrEmpty(id) || Ambiente.Jogo(id) == null) return Servidor.Erro("id");
+                    if (p.Metodo == "GET")
+                    {
+                        var n = await motor.JogoAsync(id);
+                        if (n == null) return Servidor.Erro("id",404);
+                        return Servidor.Json(new { ok=true, versoes=n.Anteriores.OrderByDescending(v => v.Numero)
+                            .Select(v => new { numero=v.Numero, data=v.QuandoUtc, aparelho=v.NomeAparelho, paraSempre=v.ParaSempre }) });
+                    }
+                    if (!int.TryParse(p.Q("v"),out int numero) || numero <= 0) return Servidor.Erro("v");
+                    var r = await motor.RestaurarAsync(id,numero);
+                    return Servidor.Json(new { ok=r.Ok, mensagem=r.Mensagem });
                 }
                 case "/api/sincronizar":
                 {
