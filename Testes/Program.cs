@@ -1665,5 +1665,13 @@ static class Program
         var dono1 = new Ambiente(Path.Combine(_raiz, "dono"), "T").TentarSerDono();
         Conferir(dono1 != null, "Primeiro processo vira dono do automático");
         dono1?.Dispose();
+        var pastaDono = Path.Combine(_raiz, "dono-arquivo"); Directory.CreateDirectory(pastaDono);
+        var a1 = Ambiente.DonoPorArquivo(pastaDono);
+        var a2 = Ambiente.DonoPorArquivo(pastaDono);
+        Conferir(a1 != null && a2 == null, "Linux: só um processo vira dono pela trava de arquivo (serviço e janela em sessões diferentes)");
+        a1?.Dispose();
+        var a3 = Ambiente.DonoPorArquivo(pastaDono);
+        Conferir(a3 != null, "Linux: quando o dono fecha, o outro assume");
+        a3?.Dispose();
     }
 }

@@ -97,7 +97,7 @@ namespace GameModeSync
                 try
                 {
                     if (_dono == null) { _dono = Ambiente.TentarSerDono(); if (_dono != null) Mudou?.Invoke(); }
-                    if (_dono != null && comApi && _api == null) LigarApi();
+                    if (_dono != null && comApi && _api == null && DateTime.UtcNow >= _apiDeNovo) LigarApi();
                     if (_dono != null && Motor != null)
                     {
                         if (!monitorando && OperatingSystem.IsLinux() && comApi && Environment.GetEnvironmentVariable("GMS_HOME_TESTE") == null)
@@ -245,13 +245,19 @@ namespace GameModeSync
             return p.Token;
         }
 
+        DateTime _apiDeNovo;
+        bool _apiAvisou;
+
         void LigarApi()
         {
             TokenApi();
             _api = new Servidor(Ambiente, RotasApi, Array.Empty<string>());
             var porta = int.TryParse(Environment.GetEnvironmentVariable("GMS_API_PORTA"), out var pt) ? pt : PortaApi;
             var erro = _api.Ligar(porta, soEstePC: true);
-            if (erro != null) { Ambiente.Registro.Erro(erro); _api = null; }
+            if (erro == null) { _apiAvisou = false; return; }
+            _api = null;
+            _apiDeNovo = DateTime.UtcNow.AddMinutes(1);   // 0.12.1: tenta de novo a cada minuto, não a cada 5 s
+            if (!_apiAvisou) { _apiAvisou = true; Ambiente.Registro.Erro(erro); }   // e avisa uma vez só
         }
 
         readonly System.Collections.Concurrent.ConcurrentDictionary<string,string> _avisos = new();

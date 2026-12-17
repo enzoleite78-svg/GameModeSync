@@ -674,6 +674,7 @@ namespace GameModeSync
             A("Ligar o servidor da rede de casa (para o 3DS conversar com o GameModeSync)", "Turn on the home network server (so the 3DS can talk to GameModeSync)", "Activar el servidor de la red de casa (para que la 3DS hable con GameModeSync)");
             A("Novo código", "New code", "Código nuevo");
             A("Não consegui abrir a porta {0} ({1}). Outra coisa pode estar usando: troque a porta.", "Couldn't open port {0} ({1}). Something else may be using it: change the port.", "No pude abrir el puerto {0} ({1}). Puede que otra cosa lo esté usando: cambia el puerto.");
+            A("Não consegui mostrar \"{0}\": {1}", "Couldn't show \"{0}\": {1}", "No pude mostrar \"{0}\": {1}");
             A("O GameModeSync ainda não tem o jogo do 3DS: adicione o Azahar ou o Citra (Jogos → Procurar jogos neste PC).", "GameModeSync doesn't have the 3DS game yet: add Azahar or Citra (Games → Find games on this PC).", "GameModeSync aún no tiene el juego de la 3DS: añade Azahar o Citra (Juegos → Buscar juegos en este PC).");
             A("O app GameModeSync do 3DS manda o save que você exportou no Checkpoint DIRETO para a nuvem; o Azahar/Citra dos PCs baixa de lá. Para jogar no 3DS, você puxa o save mais novo pelo próprio app do 3DS.",
               "The GameModeSync 3DS app sends the save you exported in Checkpoint STRAIGHT to the cloud; Azahar/Citra on your PCs download it from there. To play on the 3DS, you pull the newest save with the 3DS app itself.",

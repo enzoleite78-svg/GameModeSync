@@ -142,12 +142,22 @@ namespace GameModeSync
         /// <summary>Tenta ser o "dono do automático". null = outro processo (app separado ou GameModeHub) já é.</summary>
         public IDisposable TentarSerDono()
         {
+            // 0.12.1: no Linux o Mutex com nome só vale dentro da mesma sessão; o serviço (systemd) e a janela (KDE) ficam em
+            // sessões diferentes e os DOIS viravam dono. Lá a trava é um arquivo travado (flock), que vale entre sessões.
+            if (!OperatingSystem.IsWindows()) return DonoPorArquivo(Pasta);
             var nome = "GameModeSync.Motor." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Pasta.ToLowerInvariant()))).Substring(0, 16);
             var m = new Mutex(false, nome);
             try { if (m.WaitOne(0)) return new Dono(m); }
             catch (AbandonedMutexException) { return new Dono(m); }
             m.Dispose();
             return null;
+        }
+
+        /// <summary>Dono por arquivo travado ("dono.lock" na pasta de dados). Solta sozinho se o processo morrer. null = outro já é.</summary>
+        public static IDisposable DonoPorArquivo(string pasta)
+        {
+            try { return new FileStream(Path.Combine(pasta, "dono.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
         }
 
         sealed class Dono : IDisposable

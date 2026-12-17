@@ -169,9 +169,9 @@ namespace GameModeSync.Linux
             _atualizando = true;
             try
             {
-                _jogos.Children.Clear();
                 if (M == null)
                 {
+                    _jogos.Children.Clear();
                     var p = new StackPanel();
                     p.Children.Add(E.T(L.T("Bem-vindo! Primeiro escolha onde guardar os saves."), 16, null, true));
                     p.Children.Add(E.T(L.T("Abra Configurações → Onde guardar e entre no Google Drive (faça isso no Modo Desktop: abre o navegador)."), 13, E.Fraco));
@@ -179,13 +179,25 @@ namespace GameModeSync.Linux
                     _jogos.Children.Add(E.Cx(p));
                     return;
                 }
+                // 0.12.1: lê a nuvem ANTES de apagar a lista e troca tudo de uma vez (com muitos jogos a leitura leva
+                // segundos e a lista ficava em branco quase o tempo todo). Um cartão com defeito não some com os outros.
                 List<EstadoJogo> jogos;
                 try { jogos = await M.VerTodosAsync(); }
-                catch (Exception ex) { _jogos.Children.Add(E.Cx(E.T(L.F("Não consegui ler a nuvem: {0}", ex.Message), 14, E.Cor("vermelho")))); return; }
+                catch (Exception ex)
+                {
+                    _jogos.Children.Clear();
+                    _jogos.Children.Add(E.Cx(E.T(L.F("Não consegui ler a nuvem: {0}", ex.Message), 14, E.Cor("vermelho")))); return;
+                }
                 _ultimos = jogos;
-                if (jogos.Count == 0) _jogos.Children.Add(E.Cx(E.T(L.T("Nenhum jogo ainda. Clique em \"+ Adicionar jogo\" e escolha a pasta de saves de um emulador ou jogo."), 14, E.Fraco)));
+                var novos = new List<Control>();
+                if (jogos.Count == 0) novos.Add(E.Cx(E.T(L.T("Nenhum jogo ainda. Clique em \"+ Adicionar jogo\" e escolha a pasta de saves de um emulador ou jogo."), 14, E.Fraco)));
                 foreach (var j in jogos.OrderBy(j => j.Local == null).ThenBy(j => j.Nome, StringComparer.CurrentCultureIgnoreCase))
-                    _jogos.Children.Add(Cartao(j));
+                {
+                    try { novos.Add(Cartao(j)); }
+                    catch (Exception ex) { Amb.Registro.Erro(L.F("Não consegui mostrar \"{0}\": {1}", j.Nome, ex.Message)); novos.Add(E.Cx(E.T(j.Nome + ": " + ex.Message, 13, E.Cor("vermelho")))); }
+                }
+                _jogos.Children.Clear();
+                _jogos.Children.AddRange(novos);
             }
             finally { _atualizando = false; }
         }
