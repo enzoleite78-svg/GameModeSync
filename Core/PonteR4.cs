@@ -55,7 +55,8 @@ namespace GameModeSync
             {
                 try
                 {
-                    if (d.DriveType != DriveType.Removable || !d.IsReady) continue;
+                    var linux = !OperatingSystem.IsWindows() && (d.RootDirectory.FullName.StartsWith("/run/media/") || d.RootDirectory.FullName.StartsWith("/media/"));   // 0.13: leitor de cartão no Linux/Deck
+                    if ((d.DriveType != DriveType.Removable && !linux) || !d.IsReady) continue;
                     var raiz = d.RootDirectory.FullName;
                     if (!PareceR4(raiz)) continue;
                     var rotulo = string.IsNullOrWhiteSpace(d.VolumeLabel) ? "microSD" : d.VolumeLabel.Trim();

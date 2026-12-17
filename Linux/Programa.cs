@@ -18,8 +18,8 @@ namespace GameModeSync.Linux
 {
     public static class Programa
     {
-        public const string Versao = "0.12.3 beta";
-        public static readonly Version VersaoNumero = new(0, 12, 3);
+        public const string Versao = "0.13 beta";
+        public static readonly Version VersaoNumero = new(0, 13, 0);
         public static Nucleo Nucleo { get; private set; }
         /// <summary>true = "Sair" de verdade (menu do ícone ou atualização): a janela não se esconde.</summary>
         public static bool Saindo;

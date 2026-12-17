@@ -40,6 +40,12 @@ Você joga no PC, continua no Steam Deck, passa pelo 3DS... e o save vai junto. 
 - ⚡ **Manda só o que mudou.** Saves grandes não sobem inteiros de novo.
 - 🎮 **Feito para jogar.** Plugin no menu "…" do Steam Deck, notificações no Windows, tema claro e escuro, três idiomas.
 
+## Novidades da 0.13 beta
+
+- **Uma aba para cada aparelho.** 3DS, Switch, Cartão R4 e RetroArch (rede) saíram das Configurações e ganharam abas próprias. O "Espaço usado" começa fechado.
+- **Steam Deck igual ao Windows.** As mesmas abas (inclusive Aparelhos), e o serviço do Deck agora liga o servidor da rede de casa para o 3DS, o Switch e o RetroArch.
+- **App do 3DS em .cia** corrigido para abrir pelo menu HOME.
+
 ## Novidades da 0.12 beta em teste
 
 - **Pokémon de DS**. Em conflitos e versões, compare treinador, tempo, insígnias e equipe nas gerações 4 e 5. Se as duas cópias internas reconhecidas falharem na conferência, o envio automático para. O app lê o arquivo sem tentar repará-lo.
@@ -160,7 +166,7 @@ Capturas do 3DS no Azahar com saves fictícios.
 
 Precisa de um aparelho desbloqueado (homebrew). Os saves do 3DS saem pelo **Checkpoint**; os do Switch voltam pelo **JKSV**.
 
-1. No PC: **Configurações → 3DS, Switch e RetroArch pela rede → Ligar o servidor**.
+1. No PC ou no Deck: abra a aba **3DS** (ou **Switch**) → **Ligar o servidor da rede de casa**.
 2. No aparelho, abra o app **GameModeSync** (do 3DS ou do Switch) e pareie com o **código de 6 números** que aparece no PC.
 3. Mande o save pelo app: ele vai direto para a nuvem. Para jogar no aparelho, traga o mais novo pelo mesmo app.
 </details>
@@ -168,13 +174,13 @@ Precisa de um aparelho desbloqueado (homebrew). Os saves do 3DS saem pelo **Chec
 <details>
 <summary><b>🕹️ RetroArch</b></summary>
 
-No PC, marque **Ligar o RetroArch pela rede** (Configurações). No RetroArch do aparelho: **Configurações → Sincronização na nuvem → WebDAV**, com o endereço, usuário e senha que o PC mostra.
+No PC ou no Deck, abra a aba **RetroArch (rede)** e marque **Ligar o RetroArch pela rede**. No RetroArch do aparelho: **Configurações → Sincronização na nuvem → WebDAV**, com o endereço, usuário e senha que o PC mostra.
 </details>
 
 <details>
 <summary><b>💾 Cartão R4</b></summary>
 
-Coloque o microSD do R4 no leitor do PC: os saves vão sozinhos para a nuvem. Em **Configurações → Cartão R4**, ponha o **Pokémon Fulldex** e o **melonDS** no GameModeSync para os saves irem também para eles. Para jogar no 3DS com o save do PC: **Saves do cartão R4… → Trazer para o cartão**.
+Coloque o microSD do R4 no leitor do PC: os saves vão sozinhos para a nuvem. Na aba **Cartão R4**, ponha o **Pokémon Fulldex** e o **melonDS** no GameModeSync para os saves irem também para eles. Para jogar no 3DS com o save do PC: **Saves do cartão R4… → Trazer para o cartão**.
 </details>
 
 ## 🎯 Emuladores que ele conhece

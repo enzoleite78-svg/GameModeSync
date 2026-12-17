@@ -28,7 +28,8 @@ namespace GameModeSync.Ui
         /// <summary>O que o programa que mostra a tela sabe fazer (iniciar com o Windows, notificações, atualizar). Pode ser null.</summary>
         public Hospedeiro Host { get; }
 
-        enum Aba { Jogos, Aparelhos, Atividade, Configuracoes }
+        enum Aba { Jogos, Aparelhos, Atividade, Configuracoes, Tres3ds, Switch, R4, RetroArch }
+        static bool EhRede(Aba a) => a is Aba.Tres3ds or Aba.Switch or Aba.R4 or Aba.RetroArch;
         Aba _aba = Aba.Jogos;
 
         // peças recriadas em Montar()
@@ -36,7 +37,7 @@ namespace GameModeSync.Ui
         TextBlock _nuvem, _auto;
         ListBox _registro;
         Border _conteudo;
-        StackPanel _abas;
+        Panel _abas;
         StackPanel _faixaVersao;
 
         readonly DispatcherTimer _relogio = new(), _segundos = new(), _vigia = new();
@@ -121,7 +122,7 @@ namespace GameModeSync.Ui
             MostrarFaixaVersao();
             SetRow(topo, 0); Children.Add(topo);
 
-            _abas = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 4, 20, 0) };
+            _abas = new WrapPanel { Margin = new Thickness(14, 4, 20, 0) };   // 0.13: 8 abas; numa janela estreita elas descem de linha
             var barra = new Border { BorderBrush = Estilo.Borda, BorderThickness = new Thickness(0, 0, 0, 1), Child = _abas };
             SetRow(barra, 1); Children.Add(barra);
 
@@ -142,7 +143,8 @@ namespace GameModeSync.Ui
         {
             _aba = a;
             _abas.Children.Clear();
-            foreach (var (aba, nome) in new[] { (Aba.Jogos, L.T("Jogos")), (Aba.Aparelhos, L.T("Aparelhos")), (Aba.Atividade, L.T("Atividade")), (Aba.Configuracoes, L.T("Configurações")) })
+            foreach (var (aba, nome) in new[] { (Aba.Jogos, L.T("Jogos")), (Aba.Aparelhos, L.T("Aparelhos")), (Aba.Atividade, L.T("Atividade")), (Aba.Configuracoes, L.T("Configurações")),
+                (Aba.Tres3ds, "3DS"), (Aba.Switch, "Switch"), (Aba.R4, L.T("Cartão R4")), (Aba.RetroArch, L.T("RetroArch (rede)")) })
                 _abas.Children.Add(Estilo.Aba(nome, aba == a, () => AbrirAba(aba)));
             DesgrudarAntigos();
             _conteudo.Child = a switch
@@ -150,6 +152,10 @@ namespace GameModeSync.Ui
                 Aba.Jogos => PaginaJogos(),
                 Aba.Aparelhos => PaginaAparelhos(),
                 Aba.Atividade => PaginaAtividade(),
+                Aba.Tres3ds => PaginaRede(Aba.Tres3ds),
+                Aba.Switch => PaginaRede(Aba.Switch),
+                Aba.R4 => PaginaRede(Aba.R4),
+                Aba.RetroArch => PaginaRede(Aba.RetroArch),
                 _ => PaginaConfiguracoes(),
             };
             if (a == Aba.Jogos) _ = Atualizar();
@@ -379,6 +385,7 @@ namespace GameModeSync.Ui
             return p;
         }
 
+        bool _espacoAberto;
         UIElement Espaco(string id = null)
         {
             var p = new StackPanel();
@@ -418,8 +425,19 @@ namespace GameModeSync.Ui
                 }
                 catch (Exception ex) { titulo.Text = ex.Message; }
             }
-            p.Children.Add(Estilo.Linha(titulo,Estilo.Botao(L.T("Atualizar"),() => _ = Ler(true))));
+            // 0.13: a lista é longa (um item por jogo): nas Configurações começa minimizada
+            var minimizavel = id == null;
+            lista.Visibility = minimizavel && !_espacoAberto ? Visibility.Collapsed : Visibility.Visible;
+            Button abre = null;
+            abre = Estilo.Botao(_espacoAberto ? "▾ " + L.T("Esconder") : "▸ " + L.T("Mostrar"), () =>
+            {
+                _espacoAberto = !_espacoAberto;
+                lista.Visibility = _espacoAberto ? Visibility.Visible : Visibility.Collapsed;
+                abre.Content = _espacoAberto ? "▾ " + L.T("Esconder") : "▸ " + L.T("Mostrar");
+            });
+            p.Children.Add(minimizavel ? Estilo.Linha(titulo, abre, Estilo.Botao(L.T("Atualizar"), () => _ = Ler(true))) : Estilo.Linha(titulo, Estilo.Botao(L.T("Atualizar"), () => _ = Ler(true))));
             p.Children.Add(lista);
+
             _ = Ler(false);
             return p;
         }
@@ -429,22 +447,21 @@ namespace GameModeSync.Ui
             var p = new StackPanel();
             var e = Ambiente.Estado;
 
-            // ---- idioma ----
+            // 0.13: ordem nova: este aparelho e nuvem, automático, iniciar e avisos, cópias, espaço, aparência, sobre.
+            // (3DS, Switch, Cartão R4 e RetroArch saíram daqui: cada um tem a sua aba)
+            // ---- aparência: idioma e tema (num cartão só, montado agora e posto perto do fim) ----
             var idi = new StackPanel();
             idi.Children.Add(Estilo.Txt(L.T("Idioma"), 15, Estilo.Texto, true));
             var opIdi = new List<UIElement> { Estilo.Opcao(L.T("Igual ao Windows"), e.Idioma is null or "auto", () => TrocarIdioma("auto")) };
             foreach (var (cod, nome) in L.Disponiveis) opIdi.Add(Estilo.Opcao(nome, e.Idioma == cod, () => TrocarIdioma(cod)));
             idi.Children.Add(Estilo.Linha(opIdi.ToArray()));
-            p.Children.Add(Estilo.Caixa(idi));
-
-            // ---- tema ----
-            var tema = new StackPanel();
-            tema.Children.Add(Estilo.Txt(L.T("Tema"), 15, Estilo.Texto, true));
-            tema.Children.Add(Estilo.Linha(
+            idi.Children.Add(new Border { Height = 10 });
+            idi.Children.Add(Estilo.Txt(L.T("Tema"), 15, Estilo.Texto, true));
+            idi.Children.Add(Estilo.Linha(
                 Estilo.Opcao(L.T("Igual ao Windows"), e.Tema is null or "auto", () => TrocarTema("auto")),
                 Estilo.Opcao(L.T("Claro"), e.Tema == "claro", () => TrocarTema("claro")),
                 Estilo.Opcao(L.T("Escuro"), e.Tema == "escuro", () => TrocarTema("escuro"))));
-            p.Children.Add(Estilo.Caixa(tema));
+            var aparencia = Estilo.Caixa(idi);
 
             // ---- este aparelho: nome, motor e nuvem ----
             var apa = new StackPanel();
@@ -467,6 +484,7 @@ namespace GameModeSync.Ui
             apa.Children.Add(Estilo.Linha(Estilo.Botao("☁ " + L.T("Onde guardar…"), EscolherNuvem)));
             p.Children.Add(Estilo.Caixa(apa));
 
+            UIElement iniCx = null;
             // ---- iniciar e avisos (só o que o programa oferece) ----
             if (Host != null)
             {
@@ -497,13 +515,10 @@ namespace GameModeSync.Ui
                     ini.Children.Add(a);
                     ini.Children.Add(Estilo.Linha(Estilo.Botao(L.T("Testar notificação"), () => Host.Notificar("GameModeSync", L.T("Assim aparece um aviso do GameModeSync.")))));
                 }
-                p.Children.Add(Estilo.Caixa(ini));
+                iniCx = Estilo.Caixa(ini);
             }
 
-            if (Motor != null) { p.Children.Add(Estilo.Caixa(CopiasZip())); p.Children.Add(Estilo.Caixa(Espaco())); }
-            // ---- 3DS pela rede ----
-            p.Children.Add(Estilo.Caixa(CartaoRede()));
-            p.Children.Add(Estilo.Caixa(CartaoR4()));
+
 
             // ---- automático e cópias ----
             var aut = new StackPanel();
@@ -522,6 +537,9 @@ namespace GameModeSync.Ui
                 Estilo.Botao("⚙ " + L.T("Automático…"), OpcoesAutomatico),
                 Estilo.Botao("📂 " + L.T("Cópias de segurança"), () => AbrirPasta(Ambiente.PastaBackups))));
             p.Children.Add(Estilo.Caixa(aut));
+            if (iniCx != null) p.Children.Add(iniCx);
+            if (Motor != null) { p.Children.Add(Estilo.Caixa(CopiasZip())); p.Children.Add(Estilo.Caixa(Espaco())); }
+            p.Children.Add(aparencia);
 
             // ---- sobre e atualização ----
             var sobre = new StackPanel();
@@ -836,7 +854,7 @@ namespace GameModeSync.Ui
                 _servidor.AoParear += nome => Dispatcher.BeginInvoke(() =>
                 {
                     try { Host?.Notificar?.Invoke("GameModeSync", L.F("Aparelho pareado: {0}", nome)); } catch { }
-                    if (_aba == Aba.Configuracoes) AbrirAba(Aba.Configuracoes);
+                    if (_aba == Aba.Configuracoes || EhRede(_aba)) AbrirAba(_aba);
                 });
             }
             if (!_servidor.Rodando || _servidor.Porta != Ambiente.Estado.ServidorPorta)
@@ -846,70 +864,94 @@ namespace GameModeSync.Ui
             }
         }
 
-        UIElement CartaoRede()
+        // 0.13: cada aparelho numa aba própria (3DS, Switch, Cartão R4, RetroArch pela rede), em vez de tudo nas Configurações
+        const string Baixar = "https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/";
+
+        UIElement PaginaRede(Aba a)
+        {
+            var p = new StackPanel();
+            switch (a)
+            {
+                case Aba.Tres3ds:
+                    p.Children.Add(Estilo.Caixa(Cartao3ds()));
+                    p.Children.Add(Estilo.Caixa(CartaoServidor()));
+                    break;
+                case Aba.Switch:
+                    p.Children.Add(Estilo.Caixa(CartaoSwitch()));
+                    p.Children.Add(Estilo.Caixa(CartaoServidor()));
+                    break;
+                case Aba.R4:
+                    p.Children.Add(Estilo.Caixa(CartaoR4()));
+                    break;
+                default:
+                    p.Children.Add(Estilo.Caixa(CartaoRetroArch()));
+                    p.Children.Add(Estilo.Caixa(CartaoFulldex()));
+                    p.Children.Add(Estilo.Caixa(CartaoServidor()));
+                    break;
+            }
+            return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(20, 12, 20, 12), Content = p };
+        }
+
+        UIElement Cartao3ds()
+        {
+            var c = new StackPanel();
+            c.Children.Add(Estilo.Txt(L.T("3DS pela rede (Wi-Fi de casa)"), 15, Estilo.Texto, true));
+            c.Children.Add(Estilo.Txt(L.T("O app GameModeSync do 3DS manda o save que você exportou no Checkpoint DIRETO para a nuvem; o Azahar/Citra dos PCs baixa de lá. Para jogar no 3DS, você puxa o save mais novo pelo próprio app do 3DS."), 12, Estilo.Fraco));
+            c.Children.Add(Estilo.Txt(L.T("Baixar o app do aparelho (copie para o cartão de memória dele):"), 12, Estilo.Fraco));
+            c.Children.Add(Estilo.Linha(
+                Estilo.Botao(L.T("App do 3DS (.cia, FBI)"), () => AbrirSite(Baixar + "GameModeSync-3DS.cia")),
+                Estilo.Botao(L.T("App do 3DS (.3dsx)"), () => AbrirSite(Baixar + "GameModeSync-3DS.3dsx"))));
+            var id = _ponte3ds?.JogoId();
+            var nomeJogo = id == null ? null : _ultimos?.FirstOrDefault(j => j.Id == id)?.Nome ?? id;
+            if (Ambiente.Estado.ServidorLigado && _servidor?.Rodando == true)
+                c.Children.Add(Estilo.Txt(id == null ? "⚠ " + Ponte3ds.SemJogo : L.F("Os saves do 3DS vão para o jogo \"{0}\" da nuvem.", nomeJogo), 12, id == null ? Estilo.Amarelo : Estilo.Fraco));
+            return c;
+        }
+
+        UIElement CartaoSwitch()
+        {
+            var c = new StackPanel();
+            c.Children.Add(Estilo.Txt(L.T("Switch pela rede (Wi-Fi de casa)"), 15, Estilo.Texto, true));
+            c.Children.Add(Estilo.Txt(L.T("O app GameModeSync do Switch manda o save do jogo DIRETO para a nuvem (jogo \"Saves do Switch\"). Para jogar no Switch, você traz o save mais novo pelo app do Switch e restaura pelo JKSV."), 12, Estilo.Fraco));
+            c.Children.Add(Estilo.Txt(L.T("Baixar o app do aparelho (copie para o cartão de memória dele):"), 12, Estilo.Fraco));
+            c.Children.Add(Estilo.Linha(Estilo.Botao(L.T("App do Switch (.nro)"), () => AbrirSite(Baixar + "GameModeSync-Switch.nro"))));
+            return c;
+        }
+
+        /// <summary>O servidor da rede de casa (o mesmo para 3DS, Switch, RetroArch e Fulldex): ligar, código para parear, porta, pareados.</summary>
+        UIElement CartaoServidor()
         {
             var c = new StackPanel();
             var e = Ambiente.Estado;
-            c.Children.Add(Estilo.Txt(L.T("3DS, Switch e RetroArch pela rede (Wi-Fi de casa)"), 15, Estilo.Texto, true));
-            c.Children.Add(Estilo.Txt(L.T("O app GameModeSync do 3DS manda o save que você exportou no Checkpoint DIRETO para a nuvem; o Azahar/Citra dos PCs baixa de lá. Para jogar no 3DS, você puxa o save mais novo pelo próprio app do 3DS."), 12, Estilo.Fraco));
-            c.Children.Add(Estilo.Txt(L.T("O app GameModeSync do Switch manda o save do jogo DIRETO para a nuvem (jogo \"Saves do Switch\"). Para jogar no Switch, você traz o save mais novo pelo app do Switch e restaura pelo JKSV."), 12, Estilo.Fraco));
-            // os apps dos aparelhos (os mesmos do GameModeHub), na página de lançamentos do GameModeSync
-            const string baixar = "https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/";
-            c.Children.Add(Estilo.Txt(L.T("Baixar o app do aparelho (copie para o cartão de memória dele):"), 12, Estilo.Fraco));
-            c.Children.Add(Estilo.Linha(
-                Estilo.Botao(L.T("App do 3DS (.cia, FBI)"), () => AbrirSite(baixar + "GameModeSync-3DS.cia")),
-                Estilo.Botao(L.T("App do 3DS (.3dsx)"), () => AbrirSite(baixar + "GameModeSync-3DS.3dsx")),
-                Estilo.Botao(L.T("App do Switch (.nro)"), () => AbrirSite(baixar + "GameModeSync-Switch.nro"))));
+            c.Children.Add(Estilo.Txt(L.T("Servidor da rede de casa"), 15, Estilo.Texto, true));
+            c.Children.Add(Estilo.Txt(L.T("O mesmo servidor atende o 3DS, o Switch, o RetroArch e o Fulldex. Ligar aqui liga para todos."), 12, Estilo.Fraco));
             var liga = Estilo.Marcar(L.T("Ligar o servidor da rede de casa (para o 3DS conversar com o GameModeSync)"), e.ServidorLigado);
-            AoMudar(liga, v => { Ambiente.Mudar(s => s.ServidorLigado = v); LigarServidor(); AbrirAba(Aba.Configuracoes); });
+            AoMudar(liga, v => { Ambiente.Mudar(s => s.ServidorLigado = v); LigarServidor(); AbrirAba(_aba); });
             c.Children.Add(liga);
             if (!e.ServidorLigado) return c;
             if (_dono == null) { c.Children.Add(Estilo.Txt("⚠ " + L.T("Outro programa (GameModeHub ou outra janela) está cuidando do automático: o servidor liga só nele."), 12, Estilo.Amarelo)); return c; }
             if (_erroServidor != null || _servidor?.Rodando != true)
                 c.Children.Add(Estilo.Selo(IErro, Estilo.Vermelho, _erroServidor ?? L.T("O servidor não está ligado.")));
-            else
+            else if (_aba != Aba.RetroArch)
             {
                 var ips = Servidor.Enderecos();
                 c.Children.Add(Estilo.Selo(ICerto, Estilo.Verde, L.T("Servidor ligado. No 3DS ou no Switch, abra o app e pareie com:")));
                 var dados = Estilo.Txt(L.F("Endereço: {0}   ·   Porta: {1}   ·   Código: {2} (vale 10 min)", ips.Count == 0 ? "?" : string.Join(L.T(" ou "), ips), _servidor.Porta, _servidor.Codigo), 15, Estilo.Texto, true);
                 dados.Margin = new Thickness(36, 4, 0, 4);
                 c.Children.Add(dados);
-                c.Children.Add(Estilo.Linha(Estilo.Botao(L.T("Novo código"), () => { _servidor.NovoCodigoAgora(); AbrirAba(Aba.Configuracoes); })));
+                c.Children.Add(Estilo.Linha(Estilo.Botao(L.T("Novo código"), () => { _servidor.NovoCodigoAgora(); AbrirAba(_aba); })));
             }
-            // jogo da nuvem do 3DS
-            var id = _ponte3ds?.JogoId();
-            var nomeJogo = id == null ? null : _ultimos?.FirstOrDefault(j => j.Id == id)?.Nome ?? id;
-            c.Children.Add(Estilo.Txt(id == null ? "⚠ " + Ponte3ds.SemJogo : L.F("Os saves do 3DS vão para o jogo \"{0}\" da nuvem.", nomeJogo), 12, id == null ? Estilo.Amarelo : Estilo.Fraco));
-            // RetroArch (Sincronização na nuvem do próprio RetroArch, por WebDAV)
-            c.Children.Add(CartaoRetroArch());
-            var fulldex = Estilo.Marcar(L.T("Fulldex pela rede"),e.FulldexLigado);
-            c.Children.Add(fulldex);
-            AoMudar(fulldex,ativo =>
-            {
-                if (ativo && MessageBox.Show(Dono,L.T("Antes de ligar, faça backup dos saves no Switch ou celular e desligue a nuvem própria do Fulldex. Já fez isso?"),
-                    "FullDex",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)
-                { fulldex.IsChecked=false; return; }
-                Ambiente.Mudar(s => s.FulldexLigado=ativo);
-                AbrirAba(Aba.Configuracoes);
-            });
-            if (e.FulldexLigado && _servidor?.Fulldex is PonteFulldex ponte)
-            {
-                var ip=Servidor.Enderecos().FirstOrDefault() ?? "?";
-                var ini=$"provider=webdav\nwebdav_url=http://{ip}:{_servidor.Porta}/fulldex/\nwebdav_user={PonteFulldex.Usuario}\nwebdav_password={ponte.Senha}";
-                c.Children.Add(Estilo.Txt(L.T("Só na rede de casa. No Switch ou celular, feche o Fulldex, copie estas opções para settings/cloud.ini e reabra o jogo. No PC, mantenha a nuvem do Fulldex desligada."),12,Estilo.Fraco));
-                c.Children.Add(Estilo.Txt(ini));
-                c.Children.Add(Estilo.Linha(Estilo.Botao(L.T("Copiar opções do Fulldex"),() => Clipboard.SetText(ini))));
-            }
+            else c.Children.Add(Estilo.Selo(ICerto, Estilo.Verde, L.T("Servidor ligado.")));
             // porta
             var porta = Estilo.Campo(e.ServidorPorta.ToString()); porta.Width = 90; porta.Margin = new Thickness(0, 0, 8, 6);
             c.Children.Add(Estilo.Txt(L.T("Porta (troque só se der erro):"), 12, Estilo.Fraco));
             c.Children.Add(Estilo.Linha(porta, Estilo.Botao(L.T("Salvar porta"), () =>
             {
                 if (!int.TryParse(porta.Text.Trim(), out var n) || n < 1024 || n > 65535) { Estilo.Avisar(Dono, L.T("Porta"), L.T("Use um número de 1024 a 65535."), true); return; }
-                Ambiente.Mudar(s => s.ServidorPorta = n); LigarServidor(); AbrirAba(Aba.Configuracoes);
+                Ambiente.Mudar(s => s.ServidorPorta = n); LigarServidor(); AbrirAba(_aba);
             })));
             // aparelhos pareados
-            if (e.Pareados.Count > 0)
+            if (e.Pareados.Count > 0 && _aba != Aba.RetroArch)
             {
                 c.Children.Add(Estilo.Txt(L.T("Aparelhos pareados:"), 13, Estilo.Texto, true));
                 foreach (var pr in e.Pareados.ToList())
@@ -918,7 +960,7 @@ namespace GameModeSync.Ui
                     var tirar = Estilo.Botao(L.T("Tirar"), () =>
                     {
                         if (!Estilo.Perguntar(Dono, pr.Nome, L.F("Tirar o pareamento de \"{0}\"? Ele vai precisar parear de novo com um código.", pr.Nome))) return;
-                        Ambiente.Mudar(s => s.Pareados.RemoveAll(x => x.Token == pr.Token)); AbrirAba(Aba.Configuracoes);
+                        Ambiente.Mudar(s => s.Pareados.RemoveAll(x => x.Token == pr.Token)); AbrirAba(_aba);
                     });
                     DockPanel.SetDock(tirar, Dock.Right); linha.Children.Add(tirar);
                     linha.Children.Add(Estilo.Txt(pr.Nome + " · " + L.F("pareado {0}", L.Ha(pr.QuandoUtc)), 13, Estilo.Texto));
@@ -928,16 +970,45 @@ namespace GameModeSync.Ui
             return c;
         }
 
+        /// <summary>Fulldex (Pokémon) pelo WebDAV da rede de casa.</summary>
+        UIElement CartaoFulldex()
+        {
+            var c = new StackPanel();
+            var e = Ambiente.Estado;
+            c.Children.Add(Estilo.Txt("Pokémon Fulldex", 15, Estilo.Texto, true));
+            var fulldex = Estilo.Marcar(L.T("Fulldex pela rede"), e.FulldexLigado);
+            c.Children.Add(fulldex);
+            AoMudar(fulldex, ativo =>
+            {
+                if (ativo && MessageBox.Show(Dono, L.T("Antes de ligar, faça backup dos saves no Switch ou celular e desligue a nuvem própria do Fulldex. Já fez isso?"),
+                    "FullDex", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                { fulldex.IsChecked = false; return; }
+                Ambiente.Mudar(s => s.FulldexLigado = ativo);
+                AbrirAba(_aba);
+            });
+            if (e.FulldexLigado && _servidor?.Rodando == true && _servidor.Fulldex is PonteFulldex ponte)
+            {
+                var ip = Servidor.Enderecos().FirstOrDefault() ?? "?";
+                var ini = $"provider=webdav\nwebdav_url=http://{ip}:{_servidor.Porta}/fulldex/\nwebdav_user={PonteFulldex.Usuario}\nwebdav_password={ponte.Senha}";
+                c.Children.Add(Estilo.Txt(L.T("Só na rede de casa. No Switch ou celular, feche o Fulldex, copie estas opções para settings/cloud.ini e reabra o jogo. No PC, mantenha a nuvem do Fulldex desligada."), 12, Estilo.Fraco));
+                c.Children.Add(Estilo.Txt(ini));
+                c.Children.Add(Estilo.Linha(Estilo.Botao(L.T("Copiar opções do Fulldex"), () => Clipboard.SetText(ini))));
+            }
+            else if (e.FulldexLigado) c.Children.Add(Estilo.Txt("⚠ " + L.T("Ligue o servidor da rede de casa (abaixo) para o Fulldex funcionar."), 12, Estilo.Amarelo));
+            return c;
+        }
+
         /// <summary>Parte do cartão da rede: o RetroArch (Switch, celular, Deck...) sincronizando com o GameModeSync por WebDAV.</summary>
         UIElement CartaoRetroArch()
         {
-            var c = new StackPanel { Margin = new Thickness(0, 10, 0, 6) };
+            var c = new StackPanel();
             var e = Ambiente.Estado;
-            c.Children.Add(Estilo.Txt(L.T("RetroArch"), 14, Estilo.Texto, true));
+            c.Children.Add(Estilo.Txt(L.T("RetroArch"), 15, Estilo.Texto, true));
             c.Children.Add(Estilo.Txt(L.T("Na \"Sincronização na nuvem\" do RetroArch (Switch, celular, Deck...), escolha WebDAV e use os dados abaixo. Os saves e states vão DIRETO para a nuvem, em dois jogos do GameModeSync; ligue esses jogos à pasta do RetroArch de cada PC para tudo ficar igual."), 12, Estilo.Fraco));
             var liga = Estilo.Marcar(L.T("Ligar o RetroArch pela rede"), e.RetroArchLigado);
-            AoMudar(liga, v => { Ambiente.Mudar(s => s.RetroArchLigado = v); AbrirAba(Aba.Configuracoes); });
+            AoMudar(liga, v => { Ambiente.Mudar(s => s.RetroArchLigado = v); AbrirAba(_aba); });
             c.Children.Add(liga);
+            if (e.RetroArchLigado && (_ponteRA == null || _servidor?.Rodando != true)) c.Children.Add(Estilo.Txt("⚠ " + L.T("Ligue o servidor da rede de casa (abaixo) para o RetroArch funcionar."), 12, Estilo.Amarelo));
             if (!e.RetroArchLigado || _ponteRA == null || _servidor?.Rodando != true) return c;
             var ips = Servidor.Enderecos();
             var url = $"http://{(ips.Count == 0 ? "?" : ips[0])}:{_servidor.Porta}/retroarch/";
@@ -949,7 +1020,7 @@ namespace GameModeSync.Ui
                 Estilo.Botao(L.T("Nova senha"), () =>
                 {
                     if (!Estilo.Perguntar(Dono, L.T("Nova senha"), L.T("Trocar a senha do RetroArch? Os aparelhos vão precisar da senha nova."))) return;
-                    _ponteRA.NovaSenha(); AbrirAba(Aba.Configuracoes);
+                    _ponteRA.NovaSenha(); AbrirAba(_aba);
                 })));
             // em que jogos da nuvem ficam os saves e os states
             var nuvem = (_ultimos ?? new()).Where(j => j.Nuvem != null).OrderBy(j => j.Nome, StringComparer.CurrentCultureIgnoreCase).ToList();
@@ -972,7 +1043,7 @@ namespace GameModeSync.Ui
                             if (j.Id == atual) return;
                             var erro = await _ponteRA.TrocarJogo(topo, j.Id);
                             if (erro != null) Estilo.Avisar(Dono, L.T("RetroArch"), erro, true);
-                            AbrirAba(Aba.Configuracoes);
+                            AbrirAba(_aba);
                         });
                         b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 6, 0, 0);
                         lista.Children.Add(b);
@@ -1015,7 +1086,7 @@ namespace GameModeSync.Ui
                 var (resumo, _) = await R4.CartaoEntrou(Motor, c);
                 if (resumo != null) try { Host?.Notificar?.Invoke(L.T("Cartão R4"), resumo); } catch { }
                 await Atualizar();
-                if (_aba == Aba.Configuracoes) AbrirAba(Aba.Configuracoes);
+                if (_aba == Aba.R4) AbrirAba(_aba);
             }
             catch (Exception ex) { Ambiente.Registro.Erro(L.T("Cartão R4") + ": " + ex.Message); }
             finally { _r4Rodando = false; }
@@ -1027,7 +1098,7 @@ namespace GameModeSync.Ui
             c.Children.Add(Estilo.Txt(L.T("Cartão R4 (microSD no leitor do PC)"), 15, Estilo.Texto, true));
             c.Children.Add(Estilo.Txt(L.T("Quando você coloca o microSD do R4 no PC, os saves de DS vão DIRETO para a nuvem (jogo \"Saves do R4\"). Ligue cada save a um save do PC (RetroArch, Fulldex...) para ele ir também para lá. Para jogar no 3DS com o save mais novo, use \"Trazer para o cartão\"."), 12, Estilo.Fraco));
             var liga = Estilo.Marcar(L.T("Mandar os saves do R4 para a nuvem sozinho quando o cartão entrar no PC"), Ambiente.Estado.R4Ligado);
-            AoMudar(liga, v => { Ambiente.Mudar(s => s.R4Ligado = v); _cartoesVistos.Clear(); AbrirAba(Aba.Configuracoes); });
+            AoMudar(liga, v => { Ambiente.Mudar(s => s.R4Ligado = v); _cartoesVistos.Clear(); AbrirAba(_aba); });
             c.Children.Add(liga);
             var cartoes = PonteR4.Cartoes();
             c.Children.Add(cartoes.Count == 0
@@ -1036,7 +1107,7 @@ namespace GameModeSync.Ui
             if (Ambiente.Estado.R4Ligacoes.Count > 0) c.Children.Add(Estilo.Txt(L.F("{0} save(s) ligados a saves do PC.", Ambiente.Estado.R4Ligacoes.Count), 12, Estilo.Fraco));
             // a regra: Pokémon no Fulldex, o resto no melonDS
             var regra = Estilo.Marcar(L.T("Ligar sozinho: Pokémon no Pokémon Fulldex, os outros jogos de DS no melonDS"), Ambiente.Estado.R4LigarSozinho);
-            AoMudar(regra, v => { Ambiente.Mudar(s => s.R4LigarSozinho = v); AbrirAba(Aba.Configuracoes); });
+            AoMudar(regra, v => { Ambiente.Mudar(s => s.R4LigarSozinho = v); AbrirAba(_aba); });
             c.Children.Add(regra);
             if (Ambiente.Estado.R4LigarSozinho)
             {
@@ -1058,7 +1129,7 @@ namespace GameModeSync.Ui
                             if (Motor == null) return;
                             var erro = await R4.PrepararAsync(Motor, fulldex);
                             if (erro != null) Estilo.Avisar(Dono, nome, erro, true);
-                            await Atualizar(); AbrirAba(Aba.Configuracoes);
+                            await Atualizar(); AbrirAba(_aba);
                         }, true);
                         por.IsEnabled = Motor != null;
                         botoes.Add(por);
@@ -1068,7 +1139,7 @@ namespace GameModeSync.Ui
                         var d = new Microsoft.Win32.OpenFolderDialog { Title = L.F("Pasta de saves do {0}", nome) };
                         if (d.ShowDialog(Dono) != true) return;
                         Ambiente.Mudar(s => { if (fulldex) s.R4FulldexPasta = d.FolderName; else s.R4MelonDsPasta = d.FolderName; });
-                        AbrirAba(Aba.Configuracoes);
+                        AbrirAba(_aba);
                     }));
                     linha.Children.Add(Estilo.Linha(botoes.ToArray()));
                     c.Children.Add(linha);
@@ -2305,7 +2376,7 @@ namespace GameModeSync.Ui
                         copias = c;
                     }
                     if (procs != null) Motor.TrocarProcessos(j.Id, procs.Text.Split(','));
-                    if (j.Local != null) Ambiente.Mudar(s => { j.Local.IgnorarReducao = reducao.IsChecked == true; j.Local.IgnorarStates = states.IsChecked != true; });
+                    if (j.Local != null) Ambiente.Mudar(s => { var x = s.Jogos.FirstOrDefault(y => y.Id == j.Id); if (x != null) { x.IgnorarReducao = reducao.IsChecked == true; x.IgnorarStates = states.IsChecked != true; } });
                     if (copiasJogo != null) Motor.TrocarCopias(j.Id, copias);
                     if (j.Local != null) Motor.TrocarModo(j.Id, modo);
                     w.Close(); await Atualizar();
@@ -2350,7 +2421,7 @@ namespace GameModeSync.Ui
             {
                 Ambiente.Mudar(s => { s.Idioma = idi; s.Tema = tema; });
                 L.Usar(idi); Estilo.Aplicar(tema); MontarMotor(); Montar();
-                foreach (var a in new[] { Aba.Jogos, Aba.Aparelhos, Aba.Atividade, Aba.Configuracoes })
+                foreach (var a in Enum.GetValues<Aba>())   // 0.13: todas as abas, inclusive 3DS, Switch, Cartão R4 e RetroArch
                 {
                     AbrirAba(a);
                     await Task.Delay(400); await Atualizar(); await Task.Delay(1500);
@@ -2360,7 +2431,7 @@ namespace GameModeSync.Ui
                     var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
                     png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
                     using (var f = File.Create(Path.Combine(pasta, $"{idi}-{tema}-{(int)a}-{a}.png"))) png.Save(f);
-                    if (a == Aba.Configuracoes && _conteudo.Child is ScrollViewer sv && sv.Content is FrameworkElement inteira)
+                    if (a != Aba.Jogos && _conteudo.Child is ScrollViewer sv && sv.Content is FrameworkElement inteira)
                     {
                         // a página inteira (com o que fica abaixo da rolagem)
                         inteira.Measure(new Size(sv.ActualWidth, double.PositiveInfinity)); inteira.Arrange(new Rect(inteira.DesiredSize)); inteira.UpdateLayout();

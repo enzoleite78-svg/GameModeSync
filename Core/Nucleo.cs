@@ -98,6 +98,9 @@ namespace GameModeSync
                 {
                     if (_dono == null) { _dono = Ambiente.TentarSerDono(); if (_dono != null) Mudou?.Invoke(); }
                     if (_dono != null && comApi && _api == null && DateTime.UtcNow >= _apiDeNovo) LigarApi();
+                    // 0.13: o servidor da rede de casa (3DS, Switch, RetroArch, Fulldex) e o cartão R4 também no Linux/Deck
+                    if (_dono != null && comApi) { try { (Rede ??= CriarRede()).Conferir(); } catch (Exception ex) { Ambiente.Registro.Erro(ex.Message); } }
+                    if (_dono != null && comApi && Motor != null) await VigiarCartaoR4();
                     if (_dono != null && Motor != null)
                     {
                         if (!monitorando && OperatingSystem.IsLinux() && comApi && Environment.GetEnvironmentVariable("GMS_HOME_TESTE") == null)
@@ -163,6 +166,89 @@ namespace GameModeSync
                 Ambiente.Registro.Info(L.F("O emulador de \"{0}\" fechou: sincronizando agora.", n?.Nome ?? l.Id));
                 await Sincronizar(l.Id);
             }
+        }
+
+        // ---------------- rede de casa e cartão R4 (0.13, iguais aos do app do Windows) ----------------
+        public RedeDeCasa Rede { get; private set; }
+
+        RedeDeCasa CriarRede()
+        {
+            var r = new RedeDeCasa(Ambiente, () => Motor);
+            r.Recebido += (nome, resumo) => { Ambiente.Registro.Info(nome + ": " + resumo); Mudou?.Invoke(); };
+            r.AoParear += nome => { Ambiente.Registro.Info(L.F("Aparelho pareado: {0}", nome)); Mudou?.Invoke(); };
+            return r;
+        }
+
+        /// <summary>O que a janela pede ao servidor da rede de casa: "conferir" (aplicar as Configurações já), "codigo" (novo código
+        /// de pareamento), "ra-senha" (nova senha do RetroArch), "ra-jogo" (trocar o jogo da nuvem de saves/states). Devolve o erro.</summary>
+        public async Task<string> RedeAcao(string acao, string topo = null, string id = null)
+        {
+            var r = Rede;
+            if (r == null) return L.T("O servidor não está ligado.");
+            switch (acao)
+            {
+                case "conferir": r.Conferir(); return r.Erro;
+                case "codigo": r.NovoCodigo(); return null;
+                case "ra-senha": if (r.RetroArch == null) return L.T("O servidor não está ligado."); r.RetroArch.NovaSenha(); return null;
+                case "ra-jogo":
+                    if (r.RetroArch == null) return L.T("O servidor não está ligado.");
+                    if (topo is not ("saves" or "states") || string.IsNullOrEmpty(id)) return "?";
+                    return await r.RetroArch.TrocarJogo(topo, id);
+            }
+            return "?";
+        }
+
+        /// <summary>Como está o servidor da rede de casa: daqui mesmo (se este processo é o dono) ou perguntando ao serviço pela API.</summary>
+        public async Task<EstadoRede> RedeAsync()
+        {
+            if (EhDono || Rede != null) return Rede?.Estado(EhDono) ?? new EstadoRede(Ambiente.Estado.ServidorLigado, false, null, Ambiente.Estado.ServidorPorta, null, Servidor.Enderecos(), null, 0, true);
+            var json = await PedirAoServico("GET", "/api/rede");
+            var r = json == null ? null : System.Text.Json.JsonSerializer.Deserialize<EstadoRede>(json, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            return r == null ? new EstadoRede(Ambiente.Estado.ServidorLigado, false, L.T("Não consegui falar com o serviço do GameModeSync."), Ambiente.Estado.ServidorPorta, null, Servidor.Enderecos(), null, 0, false)
+                : r with { Dono = false };
+        }
+
+        /// <summary>Pede uma ação ao servidor da rede de casa (aqui ou no serviço). Devolve o erro ou null.</summary>
+        public async Task<string> RedeAcaoAsync(string acao, string topo = null, string id = null)
+        {
+            if (EhDono) return await RedeAcao(acao, topo, id);
+            var q = "acao=" + Uri.EscapeDataString(acao) + (topo == null ? "" : "&topo=" + Uri.EscapeDataString(topo)) + (id == null ? "" : "&id=" + Uri.EscapeDataString(id));
+            var json = await PedirAoServico("POST", "/api/rede/acao?" + q);
+            if (json == null) return L.T("Não consegui falar com o serviço do GameModeSync.");
+            using var d = System.Text.Json.JsonDocument.Parse(json);
+            return d.RootElement.TryGetProperty("mensagem", out var m) && m.ValueKind == System.Text.Json.JsonValueKind.String ? m.GetString() : null;
+        }
+
+        async Task<string> PedirAoServico(string metodo, string caminho)
+        {
+            try
+            {
+                if (!File.Exists(ArquivoToken)) return null;
+                var token = File.ReadAllText(ArquivoToken).Trim();
+                var porta = int.TryParse(Environment.GetEnvironmentVariable("GMS_API_PORTA"), out var pt) ? pt : PortaApi;
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+                using var msg = new HttpRequestMessage(new HttpMethod(metodo), $"http://127.0.0.1:{porta}{caminho}");
+                msg.Headers.Add("X-GMH-Token", token);
+                using var resp = await http.SendAsync(msg);
+                return resp.IsSuccessStatusCode ? await resp.Content.ReadAsStringAsync() : null;
+            }
+            catch { return null; }
+        }
+
+        PonteR4 _r4;
+        public PonteR4 R4 => _r4 ??= new PonteR4(Ambiente);
+        readonly HashSet<string> _cartoesVistos = new(StringComparer.OrdinalIgnoreCase);
+
+        async Task VigiarCartaoR4()
+        {
+            if (!Ambiente.Estado.R4Ligado) return;
+            var agora = PonteR4.Cartoes();
+            _cartoesVistos.RemoveWhere(r => !agora.Any(c => c.Raiz.Equals(r, StringComparison.OrdinalIgnoreCase)));
+            var novo = agora.FirstOrDefault(c => !_cartoesVistos.Contains(c.Raiz));
+            if (novo == null) return;
+            _cartoesVistos.Add(novo.Raiz);
+            try { await R4.CartaoEntrou(Motor, novo); Mudou?.Invoke(); }
+            catch (Exception ex) { Ambiente.Registro.Erro(L.T("Cartão R4") + ": " + ex.Message); }
         }
 
         public bool Ocupado(string id) { lock (_ocupados) return _ocupados.Contains(id); }
@@ -299,6 +385,14 @@ namespace GameModeSync
                 case "/api/baixar-ao-abrir" when p.Metodo == "POST":
                     Ambiente.Mudar(e => e.BaixarAoAbrir = p.Q("ativo") == "1");
                     return Servidor.Json(new { ok=true });
+                // 0.13: a janela do Deck pergunta ao serviço como está o servidor da rede de casa (o código só existe aqui)
+                case "/api/rede":
+                    return Servidor.Json(Rede?.Estado(true) ?? new EstadoRede(Ambiente.Estado.ServidorLigado, false, null, Ambiente.Estado.ServidorPorta, null, Servidor.Enderecos(), null, 0, true));
+                case "/api/rede/acao" when p.Metodo == "POST":
+                {
+                    var erro = await RedeAcao(p.Q("acao"), p.Q("topo"), p.Q("id"));
+                    return Servidor.Json(new { ok = erro == null, mensagem = erro });
+                }
                 case "/api/reconexao":
                     return Servidor.Json(new { ok=true, quando=Motor?.UltimaReconexao ?? 0, enviados=Motor?.EnviadosAoReconectar ?? 0 });
                 case "/api/estado":
@@ -374,6 +468,7 @@ namespace GameModeSync
         {
             try { _cts?.Cancel(); } catch { }
             _api?.Dispose(); _api = null;
+            Rede?.Dispose(); Rede = null;
             _dono?.Dispose(); _dono = null;
         }
     }

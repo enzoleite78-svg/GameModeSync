@@ -453,6 +453,20 @@ namespace GameModeSync
             A("Não consegui atualizar: {0}. O GameModeSync de agora continua.", "Couldn't update: {0}. The current GameModeSync keeps running.", "No pude actualizar: {0}. El GameModeSync actual sigue funcionando.");
             A("Não consegui mudar o início com o Windows: {0}", "Couldn't change starting with Windows: {0}", "No pude cambiar el inicio con Windows: {0}");
             A("Abrir GameModeSync", "Open GameModeSync", "Abrir GameModeSync");
+            // 0.13 (abas de cada aparelho)
+            A("Esconder", "Hide", "Ocultar");
+            A("Lendo…", "Reading…", "Leyendo…");
+            A("Mandar os saves do cartão agora", "Send the card saves now", "Enviar ahora las partidas de la tarjeta");
+            A("Não consegui falar com o serviço do GameModeSync.", "Could not talk to the GameModeSync service.", "No pude hablar con el servicio de GameModeSync.");
+            A("Pronto.", "Done.", "Listo.");
+            A("Mostrar", "Show", "Mostrar");
+            A("RetroArch (rede)", "RetroArch (network)", "RetroArch (red)");
+            A("Servidor da rede de casa", "Home network server", "Servidor de la red de casa");
+            A("Servidor ligado.", "Server on.", "Servidor encendido.");
+            A("Switch pela rede (Wi-Fi de casa)", "Switch over the network (home Wi-Fi)", "Switch por la red (Wi-Fi de casa)");
+            A("O mesmo servidor atende o 3DS, o Switch, o RetroArch e o Fulldex. Ligar aqui liga para todos.", "The same server serves the 3DS, the Switch, RetroArch and Fulldex. Turning it on here turns it on for all.", "El mismo servidor atiende la 3DS, la Switch, RetroArch y Fulldex. Encenderlo aquí lo enciende para todos.");
+            A("Ligue o servidor da rede de casa (abaixo) para o Fulldex funcionar.", "Turn on the home network server (below) for Fulldex to work.", "Enciende el servidor de la red de casa (abajo) para que Fulldex funcione.");
+            A("Ligue o servidor da rede de casa (abaixo) para o RetroArch funcionar.", "Turn on the home network server (below) for RetroArch to work.", "Enciende el servidor de la red de casa (abajo) para que RetroArch funcione.");
             // 0.12.3 (Linux/Deck)
             A("Ou escreva (ou cole) o caminho da pasta:", "Or type (or paste) the folder path:", "O escribe (o pega) la ruta de la carpeta:");
             A("Pastas achadas com nome parecido:", "Folders found with a similar name:", "Carpetas encontradas con nombre parecido:");

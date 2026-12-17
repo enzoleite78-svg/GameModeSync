@@ -165,7 +165,7 @@ public sealed partial class Motor
                     instalados.Add(a.Caminho);
                 }
                 Verificar(l.Pasta,destino);
-                Ambiente.Mudar(e=>e.Jogos[e.Jogos.IndexOf(l)]=novo);
+                Ambiente.Mudar(e=>{ int i=e.Jogos.FindIndex(x=>x.Id==l.Id); if (i>=0) e.Jogos[i]=novo; else e.Jogos.Add(novo); });
             }
             catch
             {
@@ -176,7 +176,7 @@ public sealed partial class Motor
                 }
                 foreach(var rel in retirados)
                     if (!File.Exists(CaminhoLocal(rel))) File.Copy(Pastas.Dentro(copia,rel),CaminhoLocal(rel));
-                Ambiente.Mudar(e=>{ int i=e.Jogos.IndexOf(novo); if (i>=0) e.Jogos[i]=l; });
+                Ambiente.Mudar(e=>{ int i=e.Jogos.FindIndex(x=>x.Id==novo.Id); if (i>=0) e.Jogos[i]=l; });
                 throw;
             }
             Reg.Info(alvo.Nome+" · "+Rotulo(alvo));

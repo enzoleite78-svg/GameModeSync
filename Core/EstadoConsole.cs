@@ -29,7 +29,7 @@ internal static class EstadoConsole
         var r = Pastas.Olhar(dir);
         if (!r.TemSave) return;
         var ultimo = new UltimoConsole(Hash(r.Arquivos,0),r.Bytes);
-        m.Ambiente.Mudar(_ => par.Envios[chave] = ultimo);
+        m.Ambiente.Mudar(s => { var x = s.Pareados.FirstOrDefault(y => y.Token == par.Token); if (x != null) x.Envios[chave] = ultimo; });
     }
 
     internal static async Task<Servidor.Resposta> Ler(Motor m,string id,Servidor.Pedido p,bool ds)

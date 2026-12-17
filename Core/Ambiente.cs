@@ -96,7 +96,10 @@ namespace GameModeSync
             {
                 lock (_lock)
                 {
+                    // 0.13: outro processo (o serviço do Deck, a janela, o GameModeHub) pode ter gravado: relê se o arquivo mudou
+                    if (_estado != null && DateTime.UtcNow - _conferidoUtc > TimeSpan.FromSeconds(1)) { _conferidoUtc = DateTime.UtcNow; if (MudouNoDisco()) _estado = null; }
                     if (_estado != null) return _estado;
+                    _lidoUtc = DataDoArquivo();
                     try { if (File.Exists(ArquivoEstado)) _estado = Json.Ler<EstadoLocal>(File.ReadAllBytes(ArquivoEstado)); }
                     catch (Exception ex)
                     {
@@ -114,6 +117,10 @@ namespace GameModeSync
 
         public JogoLocal Jogo(string id) { lock (_lock) return Estado.Jogos.FirstOrDefault(j => j.Id == id); }
 
+        DateTime _lidoUtc, _conferidoUtc;
+        DateTime DataDoArquivo() { try { return File.Exists(ArquivoEstado) ? File.GetLastWriteTimeUtc(ArquivoEstado) : DateTime.MinValue; } catch { return DateTime.MinValue; } }
+        bool MudouNoDisco() => DataDoArquivo() != _lidoUtc;
+
         public void Salvar()
         {
             lock (_lock)
@@ -121,10 +128,36 @@ namespace GameModeSync
                 var tmp = ArquivoEstado + ".gms-tmp";
                 File.WriteAllBytes(tmp, Json.Bytes(Estado));
                 File.Move(tmp, ArquivoEstado, true);
+                _lidoUtc = DataDoArquivo();
             }
         }
 
-        public void Mudar(Action<EstadoLocal> mudar) { lock (_lock) { mudar(Estado); Salvar(); } }
+        /// <summary>
+        /// Muda o estado e grava. 0.13: com uma trava entre processos e relendo o arquivo antes, para a mudança de um
+        /// processo (ex.: a janela) não apagar a do outro (ex.: o serviço do Deck). Dentro de "mudar", procure o jogo
+        /// pelo id em "s" (um objeto guardado de antes pode ser de uma leitura velha).
+        /// </summary>
+        public void Mudar(Action<EstadoLocal> mudar)
+        {
+            lock (_lock)
+            {
+                using var trava = TravaEstado();
+                if (_estado != null && MudouNoDisco()) _estado = null;
+                mudar(Estado);
+                Salvar();
+            }
+        }
+
+        IDisposable TravaEstado()
+        {
+            var fim = DateTime.UtcNow.AddSeconds(5);
+            while (true)
+            {
+                try { return new FileStream(Path.Combine(Pasta, "estado.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+                catch (IOException) when (DateTime.UtcNow < fim) { Thread.Sleep(30); }
+                catch (Exception) { return null; }   // sem trava (pasta só de leitura?): segue como antes
+            }
+        }
 
         // ---------------- travas ----------------
         /// <summary>Trava de arquivo para uma sincronização (entre processos). null = outro está sincronizando.</summary>

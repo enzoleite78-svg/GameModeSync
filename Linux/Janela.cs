@@ -1,11 +1,8 @@
 // ======================================================================================================
 //  ARQUIVO: GameModeSync/Linux/Janela.cs
-//  A JANELA do GameModeSync no Linux/Steam Deck (Avalonia, montada em código). Abas:
-//  - Jogos: cada jogo com o selo (mesmos textos do Windows), Sincronizar agora, escolher num conflito, Versões, e
-//    "Ligar a uma pasta deste aparelho" para os jogos que vieram da nuvem (sugere as pastas do EmuDeck/Flatpak).
-//  - Atividade: o registro.
-//  - Configurações: onde guardar (Google Drive ou pasta), nome do aparelho, automático, instalar (atalho + serviço que
-//    roda também no Modo Jogo), plugin do Decky, idioma, tema, sobre.
+//  A JANELA do GameModeSync no Linux/Steam Deck (Avalonia, montada em código). 0.13: as MESMAS abas do Windows:
+//  Jogos, Aparelhos, Atividade, Configurações (mesma ordem de cartões), 3DS, Switch, Cartão R4 e RetroArch (rede).
+//  O servidor da rede de casa roda no serviço (Core/RedeDeCasa.cs); as abas dos aparelhos leem o estado dele pela API.
 //  GMS_FOTO=<pasta>: fotografa as abas e fecha (teste da tela, também no Windows).
 // ======================================================================================================
 using System;
@@ -257,27 +254,23 @@ namespace GameModeSync.Linux
             // 0.12.2: o Recarregar (idioma, tema, instalar, entrar no Google...) chama Montar de novo com as MESMAS peças
             foreach (var c in new Control[] { _nuvem, _auto, _jogos, _abas }) Soltar(c);
             _nuvem.Foreground = E.Fraco; _auto.Foreground = E.Fraco;
+            // 0.13: igual ao Windows: topo com o nome e a faixa de versão nova; as mesmas 8 abas
             var topo = new StackPanel { Margin = new Thickness(18, 14, 18, 6), Spacing = 2 };
             topo.Children.Add(E.T("GameModeSync", 22, null, true));
-            topo.Children.Add(_nuvem);
-            topo.Children.Add(_auto);
-            var linha = E.Linha(
-                E.B("⟳ " + L.T("Sincronizar tudo"), () => _ = SincronizarTudo(), true),
-                E.B("+ " + L.T("Adicionar jogo"), () => _ = Adicionar()),
-                E.B(L.T("Procurar jogos neste Deck"), () => _ = ProcurarDeck()));
-            if (_nova != null) linha.Children.Add(E.B("⬆ " + L.F("Atualizar para a {0}", _nova.Nome), () => _ = AtualizarAgora(), true));
-            topo.Children.Add(linha);
+            topo.Children.Add(E.T(L.T("Os seus saves iguais em todos os aparelhos, com cópia antes de trocar e pergunta quando muda dos dois lados."), 12, E.Fraco));
+            if (_nova != null) topo.Children.Add(E.Linha(E.T("⬆ " + L.F("Versão nova do GameModeSync disponível: {0}", _nova.Nome), 13, E.Cor("amarelo")),
+                E.B(L.F("Atualizar para a {0}", _nova.Nome), () => _ = AtualizarAgora(), true)));
             _abas.Items.Clear();
-            _abas.Items.Add(new TabItem { Header = L.T("Jogos"), Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = _jogos } } });
-            _abas.Items.Add(new TabItem { Header = L.T("Atividade"), Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaAtividade() } } });
-            _abas.Items.Add(new TabItem { Header = L.T("Configurações"), Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaConfig() } } });
+            foreach (var nome in NomesAbas()) _abas.Items.Add(new TabItem { Header = nome, FontSize = 15 });
+            if (_abas.Items[0] is TabItem jogos) jogos.Content = PaginaJogos();
             if (!_abaLigada)
             {
                 _abaLigada = true;   // uma vez só (antes cada Recarregar somava mais um)
-                _abas.SelectionChanged += (_, _) =>
+                _abas.SelectionChanged += (s, ev) =>
                 {
-                    if (_abas.SelectedIndex == 1 && _abas.Items.Count > 1 && _abas.Items[1] is TabItem a) a.Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaAtividade() } };
-                    if (_abas.SelectedIndex == 2 && _abas.Items.Count > 2 && _abas.Items[2] is TabItem c) c.Content = new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = AbaConfig() } };
+                    if (ev.Source != _abas) return;   // ComboBox de dentro de uma aba também dispara SelectionChanged
+                    int i = _abas.SelectedIndex;
+                    if (i >= 1 && i < _abas.Items.Count && _abas.Items[i] is TabItem t) t.Content = Pagina(i);
                 };
             }
             var d = new DockPanel();
@@ -286,6 +279,90 @@ namespace GameModeSync.Linux
             d.Children.Add(_abas);
             Content = d;
             AtualizarTopo();
+        }
+
+        static string[] NomesAbas() => new[] { L.T("Jogos"), L.T("Aparelhos"), L.T("Atividade"), L.T("Configurações"), "3DS", "Switch", L.T("Cartão R4"), L.T("RetroArch (rede)") };
+        const int AbaConfiguracoes = 3, Aba3ds = 4, AbaSwitch = 5, AbaR4 = 6, AbaRetroArch = 7;
+
+        static Control Rolagem(Control c) => new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = c } };
+
+        Control Pagina(int i) => i switch
+        {
+            1 => Rolagem(AbaAparelhos()),
+            2 => Rolagem(AbaAtividade()),
+            AbaConfiguracoes => Rolagem(AbaConfig()),
+            _ => Rolagem(AbaRede(i)),
+        };
+
+        /// <summary>A aba Jogos: nuvem e automático em cima, os botões e a lista (como no Windows).</summary>
+        Control PaginaJogos()
+        {
+            var d = new DockPanel();
+            var cab = new StackPanel { Margin = new Thickness(18, 10, 18, 4), Spacing = 2 };
+            cab.Children.Add(_nuvem);
+            cab.Children.Add(_auto);
+            cab.Children.Add(E.Linha(
+                E.B("+ " + L.T("Adicionar jogo"), () => _ = Adicionar(), true),
+                E.B("🔎 " + L.T("Vistoria geral"), () => _ = SincronizarTudo()),
+                E.B("🔍 " + L.T("Procurar jogos neste Deck"), () => _ = ProcurarDeck())));
+            DockPanel.SetDock(cab, Dock.Top);
+            d.Children.Add(cab);
+            d.Children.Add(new ScrollViewer { Content = new Border { Padding = new Thickness(18, 4, 18, 8), Child = _jogos } });
+            return d;
+        }
+
+        // =============================== APARELHOS (0.13, igual ao Windows) ===============================
+        Control AbaAparelhos()
+        {
+            var lista = new StackPanel { Spacing = 0 };
+            lista.Children.Add(E.T(L.T("Os aparelhos que já usaram esta nuvem. Cada um aparece aqui depois de abrir o GameModeSync uma vez."), 12, E.Fraco));
+            var carregando = E.T(L.T("Lendo a nuvem…"), 13, E.Fraco);
+            carregando.Margin = new Thickness(0, 10, 0, 0);
+            lista.Children.Add(carregando);
+            _ = CarregarAparelhos(lista, carregando);
+            return lista;
+        }
+
+        async Task CarregarAparelhos(StackPanel lista, Control carregando)
+        {
+            List<AparelhoInfo> aps;
+            try { aps = M == null ? null : await M.AparelhosAsync(); }
+            catch (Exception ex) { lista.Children.Remove(carregando); lista.Children.Add(E.Cx(E.T(L.F("Não consegui ler a nuvem: {0}", ex.Message), 13, E.Cor("vermelho")))); return; }
+            lista.Children.Remove(carregando);
+            lista.Children.Add(new Border { Height = 10 });
+            if (aps == null) { lista.Children.Add(E.Cx(E.T(L.T("Escolha primeiro onde guardar os saves (aba Configurações)."), 13, E.Fraco))); return; }
+            foreach (var a in aps.OrderByDescending(x => x.Id == Amb.Estado.Aparelho).ThenByDescending(x => x.VistoUtc))
+            {
+                var linha = new DockPanel();
+                var letra = new Border
+                {
+                    Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Background = E.Borda, Margin = new Thickness(0, 0, 12, 0),
+                    Child = new TextBlock { Text = (a.Sistema ?? "?")[..1], FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = E.Texto, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                };
+                DockPanel.SetDock(letra, Dock.Left); linha.Children.Add(letra);
+                var info = new StackPanel();
+                var este = a.Id == Amb.Estado.Aparelho;
+                info.Children.Add(E.T((a.Nome ?? a.Id) + (este ? "  " + L.T("(este aparelho)") : ""), 15, null, true));
+                info.Children.Add(E.T($"{a.Sistema} · {a.Programa} · " + L.F("visto pela última vez {0}", L.Ha(a.VistoUtc)) + $" ({L.Data(a.VistoUtc.ToLocalTime())})", 12, E.Fraco));
+                if (M.EstaDesatualizado(a)) info.Children.Add(E.T("⚠ " + L.T("Este aparelho está com o GameModeSync mais velho: ele não sincroniza até atualizar."), 12, E.Cor("amarelo")));
+                else if (M.EhMaisNovo(a)) info.Children.Add(E.T("⚠ " + L.T("Este aparelho tem o GameModeSync mais novo: atualize ESTE aparelho para voltar a sincronizar."), 12, E.Cor("vermelho")));
+                if (!este && DateTime.UtcNow - a.VistoUtc > TimeSpan.FromDays(7))
+                    info.Children.Add(E.T("⚠ " + L.F("Não aparece há {0} dias: se não usa mais este aparelho, dá para tirar da lista.", (int)(DateTime.UtcNow - a.VistoUtc).TotalDays), 12, E.Cor("amarelo")));
+                if (!este)
+                {
+                    var tirar = E.B(L.T("Tirar da lista…"), async () =>
+                    {
+                        if (!await Perguntar(a.Nome ?? a.Id, L.F("Tirar \"{0}\" da lista de aparelhos?\n\nSó some da lista e das pastas dos jogos. Nenhum save nem versão é apagado. Se esse aparelho abrir o GameModeSync de novo, ele volta.", a.Nome ?? a.Id))) return;
+                        var erro = await M.EsquecerAparelhoAsync(a.Id);
+                        if (erro != null) await Avisar(a.Nome ?? a.Id, erro);
+                        if (_abas.Items[1] is TabItem t) t.Content = Pagina(1);
+                    });
+                    tirar.VerticalAlignment = VerticalAlignment.Center;
+                    DockPanel.SetDock(tirar, Dock.Right); linha.Children.Add(tirar);
+                }
+                linha.Children.Add(info);
+                lista.Children.Add(E.Cx(linha));
+            }
         }
 
         void AtualizarTopo()
@@ -314,7 +391,7 @@ namespace GameModeSync.Linux
                     var p = new StackPanel();
                     p.Children.Add(E.T(L.T("Bem-vindo! Primeiro escolha onde guardar os saves."), 16, null, true));
                     p.Children.Add(E.T(L.T("Abra Configurações → Onde guardar e entre no Google Drive (faça isso no Modo Desktop: abre o navegador)."), 13, E.Fraco));
-                    p.Children.Add(E.Linha(E.B(L.T("Configurações"), () => _abas.SelectedIndex = 2, true)));
+                    p.Children.Add(E.Linha(E.B(L.T("Configurações"), () => _abas.SelectedIndex = AbaConfiguracoes, true)));
                     _jogos.Children.Add(E.Cx(p));
                     return;
                 }
@@ -406,7 +483,7 @@ namespace GameModeSync.Linux
                         var janela=Dialogo(j.Nome,opcoes);
                         opcoes.Children.Add(E.B(L.T("Salvar"),() =>
                         {
-                            Amb.Mudar(s=>{ j.Local.IgnorarReducao=reduzir.IsChecked==true; j.Local.IgnorarStates=states.IsChecked!=true; });
+                            Amb.Mudar(s=>{ var x=s.Jogos.FirstOrDefault(y=>y.Id==j.Id); if (x!=null) { x.IgnorarReducao=reduzir.IsChecked==true; x.IgnorarStates=states.IsChecked!=true; } });
                             janela.Close();
                         }));
                         await janela.ShowDialog(this);
@@ -517,7 +594,7 @@ namespace GameModeSync.Linux
         /// <summary>Adicionar um jogo novo a partir de uma pasta deste aparelho.</summary>
         async Task ProcurarDeck()
         {
-            if (M == null) { _abas.SelectedIndex = 2; return; }
+            if (M == null) { _abas.SelectedIndex = AbaConfiguracoes; return; }
             try
             {
                 using var http = new System.Net.Http.HttpClient();
@@ -557,7 +634,7 @@ namespace GameModeSync.Linux
 
         async Task Adicionar()
         {
-            if (M == null) { _abas.SelectedIndex = 2; return; }
+            if (M == null) { _abas.SelectedIndex = AbaConfiguracoes; return; }
             var usadas = Amb.Estado.Jogos.Select(x => x.Pasta).ToHashSet(StringComparer.Ordinal);
             var lugares = (await Task.Run(DetectorLinux.Procurar)).Where(l => !usadas.Contains(l.Pasta)).ToList();
             var p = new StackPanel { Spacing = 4 };
@@ -848,89 +925,71 @@ namespace GameModeSync.Linux
             return p;
         }
 
+        // 0.13: as Configurações na MESMA ordem e com os mesmos cartões do app do Windows. 3DS, Switch, Cartão R4 e RetroArch
+        // saíram daqui: cada um tem a sua aba.
         Control AbaConfig()
         {
             var tudo = new StackPanel();
             var est = Amb.Estado;
 
-            // onde guardar
-            var c1 = new StackPanel { Spacing = 4 };
-            c1.Children.Add(E.T(L.T("Onde guardar os saves"), 16, null, true));
-            c1.Children.Add(E.T(M != null ? L.F("Agora: {0}", M.Provedor.Nome) : _n.AvisoNuvem ?? L.T("nada escolhido"), 13, E.Fraco));
-            c1.Children.Add(E.T(L.T("Use a MESMA conta do Google dos outros aparelhos. O login abre o navegador: faça no Modo Desktop."), 13, E.Fraco));
-            c1.Children.Add(E.Linha(
-                E.B(L.T("Entrar no Google Drive"), () => _ = EntrarGoogle(), true),
-                E.B(L.T("Usar uma pasta…"), async () =>
-                {
-                    var pasta = await EscolherPasta(L.T("Pasta que faz o papel da nuvem"));
-                    if (pasta == null) return;
-                    Amb.Mudar(s => { s.Provedor = "pasta"; s.ProvedorPasta = pasta; });
-                    _n.MontarMotor(); Recarregar();
-                })));
-            var url=new TextBox { Text="https://" };
-            var usuario=new TextBox();
-            var senha=new TextBox { PasswordChar='●' };
-            c1.Children.Add(E.T("WebDAV · "+L.T("Endereço HTTPS"),14,null,true));
-            c1.Children.Add(url);
-            c1.Children.Add(E.T(L.T("Usuário WebDAV"))); c1.Children.Add(usuario);
-            c1.Children.Add(E.T(L.T("Senha de app"))); c1.Children.Add(senha);
-            Button conectar=null;
-            conectar=E.B(L.T("Conectar WebDAV"),async () =>
-            {
-                conectar.IsEnabled=false;
-                try
-                {
-                    var conta=new ProvedorWebDav.Conta(url.Text?.Trim(),usuario.Text?.Trim(),senha.Text);
-                    if (!await ProvedorWebDav.ConfigurarAsync(Amb,new CofreLinux(Amb.Pasta,true),conta,
-                        ()=>Perguntar(L.T("Trocar de nuvem"),L.T("Ao trocar, os jogos deste aparelho serão desvinculados. Os saves serão preservados. Continuar?")))) return;
-                    _n.MontarMotor(); Recarregar();
-                }
-                catch(Exception ex) { await Avisar("WebDAV",ex.Message); }
-                finally { senha.Text=""; conectar.IsEnabled=true; }
-            });
-            c1.Children.Add(E.Linha(conectar));
-            tudo.Children.Add(E.Cx(c1));
-
-            // este aparelho
-            var c2 = new StackPanel { Spacing = 4 };
-            c2.Children.Add(E.T(L.T("Este aparelho"), 16, null, true));
+            // ---- este aparelho: nome, motor e nuvem ----
+            var apa = new StackPanel { Spacing = 4 };
+            apa.Children.Add(E.T(L.T("Este aparelho"), 16, null, true));
+            apa.Children.Add(E.T(L.T("Nome deste aparelho (aparece nos outros aparelhos e nas versões):"), 13, E.Fraco));
             var nome = new TextBox { Text = est.NomeAparelho, Width = 280, HorizontalAlignment = HorizontalAlignment.Left };
-            c2.Children.Add(E.T(L.T("Nome deste aparelho (aparece nos outros aparelhos e nas versões):"), 13, E.Fraco));
-            c2.Children.Add(E.Linha(nome, E.B(L.T("Salvar nome"), () =>
+            apa.Children.Add(E.Linha(nome, E.B(L.T("Salvar nome"), async () =>
             {
                 var t = (nome.Text ?? "").Trim();
-                if (t.Length == 0) return;
+                if (t.Length == 0 || t.Length > 40) { await Avisar(L.T("Este aparelho"), L.T("Use um nome de 1 a 40 letras.")); return; }
                 Amb.Mudar(s => s.NomeAparelho = t);
+                Amb.Registro.Info(L.F("Nome deste aparelho: {0}", t));
                 _ = M?.AnunciarAparelhoAsync(); AtualizarTopo();
             })));
-            tudo.Children.Add(E.Cx(c2));
+            apa.Children.Add(M == null ? E.Selo("cinza", L.T("O motor espera você escolher onde guardar os saves."))
+                : _n.EhDono ? E.Selo("verde", L.T("O motor está rodando neste aparelho."))
+                : E.Selo("azul", L.T("O automático está rodando pelo serviço do sistema (também no Modo Jogo).")));
+            apa.Children.Add(E.T(L.T("Onde guardar os saves") + ": " + (M?.Provedor.Nome ?? _n.AvisoNuvem ?? L.T("nada escolhido")), 13, E.Fraco));
+            apa.Children.Add(E.Linha(E.B("☁ " + L.T("Onde guardar…"), () => _ = OndeGuardar())));
+            tudo.Children.Add(E.Cx(apa));
 
-            // automático
-            var c3 = new StackPanel { Spacing = 4 };
-            c3.Children.Add(E.T(L.T("Automático"), 16, null, true));
-            var auto = new CheckBox { Content = L.T("Sincronizar sozinho (nos jogos com automático ligado)"), IsChecked = est.AutomaticoLigado };
-            auto.IsCheckedChanged += (_, _) => { Amb.Mudar(s => s.AutomaticoLigado = auto.IsChecked == true); AtualizarTopo(); };
-            var fechar = new CheckBox { Content = L.T("Sincronizar o jogo assim que o emulador fechar (e avisar se ele abrir com save mais novo na nuvem)"), IsChecked = est.SincronizarAoFechar };
-            fechar.IsCheckedChanged += (_, _) => Amb.Mudar(s => s.SincronizarAoFechar = fechar.IsChecked == true);
-            var min = new TextBox { Text = est.MinutosAutomatico.ToString(), Width = 80 };
-            c3.Children.Add(auto); c3.Children.Add(fechar);
-            var abrir = new CheckBox { Content = L.T("Baixar ao abrir o jogo"), IsChecked = est.BaixarAoAbrir };
-            abrir.IsCheckedChanged += (_,_) => Amb.Mudar(s => s.BaixarAoAbrir = abrir.IsChecked == true);
-            c3.Children.Add(abrir);
-            c3.Children.Add(E.T(L.T("De quantos em quantos minutos:"), 13, E.Fraco));
-            c3.Children.Add(E.Linha(min, E.B(L.T("Salvar"), () => { if (int.TryParse(min.Text, out var m) && m >= 1 && m <= 240) { Amb.Mudar(s => s.MinutosAutomatico = m); AtualizarTopo(); } })));
-            tudo.Children.Add(E.Cx(c3));
-            if (M != null) { tudo.Children.Add(E.Cx(CopiasZip())); tudo.Children.Add(E.Cx(Espaco())); }
+            // ---- automático e cópias ----
+            var aut = new StackPanel { Spacing = 4 };
+            aut.Children.Add(E.T(L.T("Automático e cópias de segurança"), 16, null, true));
+            aut.Children.Add(E.T(!est.AutomaticoLigado ? L.T("Automático: desligado neste aparelho.") : L.F("Automático: a cada {0} min, nos jogos com automático ligado.", est.MinutosAutomatico), 13, E.Fraco));
+            aut.Children.Add(E.T(L.F("A nuvem guarda as últimas {0} versões de cada jogo, e este aparelho guarda {1} cópias antes de trocar um save.", GameModeSync.Motor.VersoesGuardadas, Math.Clamp(est.CopiasPorJogo, 1, 50)), 13, E.Fraco));
+            aut.Children.Add(E.T(L.T("Cópias de segurança por jogo neste aparelho (1 a 50; cada jogo pode ter o seu número em \"Opções…\"):"), 13, E.Fraco));
+            var copias = new TextBox { Text = Math.Clamp(est.CopiasPorJogo, 1, 50).ToString(), Width = 80 };
+            aut.Children.Add(E.Linha(copias, E.B(L.T("Salvar"), async () =>
+            {
+                if (!int.TryParse((copias.Text ?? "").Trim(), out var n) || n < 1 || n > 50) { await Avisar(L.T("Cópias de segurança"), L.T("Use um número de 1 a 50.")); return; }
+                Amb.Mudar(s => s.CopiasPorJogo = n);
+                Recarregar();
+            })));
+            aut.Children.Add(E.Linha(
+                E.B("⚙ " + L.T("Automático…"), () => _ = OpcoesAutomatico()),
+                E.B("📂 " + L.T("Cópias de segurança"), () => { try { Directory.CreateDirectory(Amb.PastaBackups); } catch { } Navegador.Abrir(Amb.PastaBackups); })));
+            tudo.Children.Add(E.Cx(aut));
 
-            // instalar no Deck
-            var c4 = new StackPanel { Spacing = 4 };
-            c4.Children.Add(E.T(L.T("Steam Deck: rodar sempre"), 16, null, true));
-            c4.Children.Add(E.T(L.T("Instala o GameModeSync no menu de aplicativos e deixa o motor rodando sozinho, também no Modo Jogo (serviço do sistema). Assim o plugin do Decky funciona e os saves sincronizam ao fechar o emulador."), 13, E.Fraco));
+            // ---- iniciar e avisos (no Deck: rodar sempre, plugin do Decky) ----
+            var ini = new StackPanel { Spacing = 4 };
+            ini.Children.Add(E.T(L.T("Iniciar e avisos"), 16, null, true));
+            CheckBox Marcar(string texto, bool valor, Action<bool> mudou)
+            {
+                var c = new CheckBox { Content = E.T(texto, 13), IsChecked = valor };
+                c.IsCheckedChanged += (_, _) => mudou(c.IsChecked == true);
+                return c;
+            }
+            ini.Children.Add(Marcar(L.T("Ao fechar a janela, continuar rodando perto do relógio (o automático continua)"), est.FecharMinimiza, v => Amb.Mudar(s => s.FecharMinimiza = v)));
+            ini.Children.Add(Marcar(L.T("Sincronizar o jogo assim que o emulador fechar (e avisar se ele abrir com save mais novo na nuvem)"), est.SincronizarAoFechar, v => Amb.Mudar(s => s.SincronizarAoFechar = v)));
+            ini.Children.Add(Marcar(L.T("Baixar ao abrir o jogo"), est.BaixarAoAbrir, v => Amb.Mudar(s => s.BaixarAoAbrir = v)));
+            ini.Children.Add(E.T(L.T("Steam Deck: rodar sempre"), 14, null, true));
+            ini.Children.Add(E.T(L.T("Instala o GameModeSync no menu de aplicativos e deixa o motor rodando sozinho, também no Modo Jogo (serviço do sistema). Assim o plugin do Decky funciona e os saves sincronizam ao fechar o emulador."), 13, E.Fraco));
             bool inst = Instalador.Instalado;
-            c4.Children.Add(inst
-                ? E.Selo(Instalador.ServicoRodando() ? "verde" : "amarelo", Instalador.ServicoRodando() ? L.T("Instalado e rodando") : L.T("Instalado, mas o serviço está parado"))
+            bool rodando = inst && Instalador.ServicoRodando();
+            ini.Children.Add(inst
+                ? E.Selo(rodando ? "verde" : "amarelo", rodando ? L.T("Instalado e rodando") : L.T("Instalado, mas o serviço está parado"))
                 : E.Selo("cinza", L.T("Ainda não instalado")));
-            c4.Children.Add(E.Linha(
+            ini.Children.Add(E.Linha(
                 E.B(inst ? L.T("Atualizar instalação") : L.T("Instalar"), async () =>
                 {
                     // 0.12.2: o systemctl pode demorar (o serviço termina o que estava fazendo): fora da tela, para ela não congelar
@@ -946,43 +1005,383 @@ namespace GameModeSync.Linux
                     if (!await Perguntar("GameModeSync", L.T("Tirar o atalho e o serviço? Os seus dados e saves continuam."))) return;
                     var e = await Task.Run(() => Instalador.Desinstalar()); await Avisar("GameModeSync", e ?? L.T("Atalho e serviço tirados. Os seus dados e saves continuam.")); Recarregar();
                 })));
-            tudo.Children.Add(E.Cx(c4));
+            ini.Children.Add(E.T(L.T("Plugin do Decky"), 14, null, true));
+            ini.Children.Add(E.T(L.T("No Modo Jogo, aperte o botão \"…\" e abra o GameModeSync no menu do Decky: mostra cada jogo e tem Enviar agora / Baixar agora. Para instalar: Decky → Configurações → Modo desenvolvedor → Instalar plugin de um ZIP (GameModeSync-Decky.zip)."), 13, E.Fraco));
+            ini.Children.Add(E.Selo(_n.EhDono || rodando ? "verde" : "amarelo", _n.EhDono || rodando ? L.T("O plugin consegue falar com o GameModeSync.") : L.T("Instale (acima) para o plugin funcionar também no Modo Jogo.")));
+            tudo.Children.Add(E.Cx(ini));
 
-            // plugin do Decky
-            var c5 = new StackPanel { Spacing = 4 };
-            c5.Children.Add(E.T(L.T("Plugin do Decky"), 16, null, true));
-            c5.Children.Add(E.T(L.T("No Modo Jogo, aperte o botão \"…\" e abra o GameModeSync no menu do Decky: mostra cada jogo e tem Enviar agora / Baixar agora. Para instalar: Decky → Configurações → Modo desenvolvedor → Instalar plugin de um ZIP (GameModeSync-Decky.zip)."), 13, E.Fraco));
-            c5.Children.Add(E.Selo(_n.EhDono || Instalador.ServicoRodando() ? "verde" : "amarelo", _n.EhDono || Instalador.ServicoRodando() ? L.T("O plugin consegue falar com o GameModeSync.") : L.T("Instale (acima) para o plugin funcionar também no Modo Jogo.")));
-            tudo.Children.Add(E.Cx(c5));
+            // ---- cópias (.zip) e espaço usado (minimizável) ----
+            if (M != null) { tudo.Children.Add(E.Cx(CopiasZip())); tudo.Children.Add(E.Cx(Espaco())); }
 
-            // idioma e tema
-            var c6 = new StackPanel { Spacing = 4 };
-            c6.Children.Add(E.T(L.T("Idioma"), 16, null, true));
+            // ---- aparência: idioma e tema ----
+            var apr = new StackPanel { Spacing = 4 };
+            apr.Children.Add(E.T(L.T("Idioma"), 16, null, true));
             var idiomas = new List<Control>();
             foreach (var (cod, nomeI) in L.Disponiveis)
                 idiomas.Add(E.B(nomeI, () => { Amb.Mudar(s => s.Idioma = cod); L.Usar(cod); Recarregar(); }, L.Atual == cod));
-            c6.Children.Add(E.Linha(idiomas.ToArray()));
-            c6.Children.Add(E.T(L.T("Tema"), 16, null, true));
-            c6.Children.Add(E.Linha(
+            apr.Children.Add(E.Linha(idiomas.ToArray()));
+            apr.Children.Add(E.T(L.T("Tema"), 16, null, true));
+            apr.Children.Add(E.Linha(
                 E.B(L.T("Claro"), () => TrocarTema("claro"), est.Tema == "claro"),
                 E.B(L.T("Escuro"), () => TrocarTema("escuro"), est.Tema != "claro")));
-            tudo.Children.Add(E.Cx(c6));
+            tudo.Children.Add(E.Cx(apr));
 
-            // sobre
-            var c7 = new StackPanel { Spacing = 4 };
-            c7.Children.Add(E.T(L.T("Sobre"), 16, null, true));
-            c7.Children.Add(E.T(L.F("GameModeSync {0} · parte do projeto GameModeHub. Código escrito do zero.", Programa.Versao) + "\n" + L.F("dados em {0}", Amb.Pasta), 13, E.Fraco));
-            c7.Children.Add(E.Linha(
+            // ---- sobre e atualização ----
+            var sobre = new StackPanel { Spacing = 4 };
+            sobre.Children.Add(E.T(L.T("Sobre"), 16, null, true));
+            sobre.Children.Add(E.T(L.F("GameModeSync {0} · parte do projeto GameModeHub. Código escrito do zero.", Programa.Versao), 13, E.Fraco));
+            sobre.Children.Add(E.T(L.F("dados em {0}", Amb.Pasta), 12, E.Fraco));
+            sobre.Children.Add(Marcar(L.T("Procurar versão nova sozinho ao abrir"), est.ProcurarAtualizacao, v => Amb.Mudar(s => s.ProcurarAtualizacao = v)));
+            sobre.Children.Add(E.T(L.T("Créditos: as pastas de saves dos jogos de PC vêm do Ludusavi Manifest, de Matthew T. Kennerly (mtkennerly), licença MIT. Obrigado!"), 12, E.Fraco));
+            sobre.Children.Add(E.Linha(
                 E.B(_nova != null ? "⬆ " + L.F("Atualizar para a {0}", _nova.Nome) : L.T("Procurar atualização"), () => _ = AtualizarAgora(), _nova != null),
-                E.B(L.T("Política de privacidade"), () => Navegador.Abrir("https://github.com/enzoleite78-svg/GameModeSync/blob/main/PRIVACIDADE.md"))));
-            var procurar = new CheckBox { Content = E.T(L.T("Procurar versão nova sozinho ao abrir"), 13), IsChecked = est.ProcurarAtualizacao };
-            procurar.IsCheckedChanged += (_, _) => Amb.Mudar(s => s.ProcurarAtualizacao = procurar.IsChecked == true);
-            var fecharJanela = new CheckBox { Content = E.T(L.T("No Modo Desktop, fechar a janela deixa o GameModeSync perto do relógio"), 13), IsChecked = est.FecharMinimiza };
-            fecharJanela.IsCheckedChanged += (_, _) => Amb.Mudar(s => s.FecharMinimiza = fecharJanela.IsChecked == true);
-            c7.Children.Add(procurar);
-            c7.Children.Add(fecharJanela);
-            tudo.Children.Add(E.Cx(c7));
+                E.B(L.T("Política de privacidade"), () => Navegador.Abrir("https://github.com/enzoleite78-svg/GameModeSync/blob/main/PRIVACIDADE.md")),
+                E.B("Ludusavi Manifest", () => Navegador.Abrir(Ludusavi.Pagina))));
+            tudo.Children.Add(E.Cx(sobre));
             return tudo;
+        }
+
+        /// <summary>A janelinha "Onde guardar…" (Google Drive, uma pasta ou WebDAV), como no Windows.</summary>
+        async Task OndeGuardar()
+        {
+            var c1 = new StackPanel { Spacing = 4 };
+            Window w = null;
+            c1.Children.Add(E.T(L.T("Onde guardar os saves"), 16, null, true));
+            c1.Children.Add(E.T(M != null ? L.F("Agora: {0}", M.Provedor.Nome) : _n.AvisoNuvem ?? L.T("nada escolhido"), 13, E.Fraco));
+            c1.Children.Add(E.T(L.T("Use a MESMA conta do Google dos outros aparelhos. O login abre o navegador: faça no Modo Desktop."), 13, E.Fraco));
+            c1.Children.Add(E.Linha(
+                E.B(L.T("Entrar no Google Drive"), () => { w.Close(); _ = EntrarGoogle(); }, true),
+                E.B(L.T("Usar uma pasta…"), async () =>
+                {
+                    var pasta = await EscolherPasta(L.T("Pasta que faz o papel da nuvem"));
+                    if (pasta == null) return;
+                    w.Close();
+                    Amb.Mudar(s => { s.Provedor = "pasta"; s.ProvedorPasta = pasta; });
+                    _n.MontarMotor(); Recarregar();
+                })));
+            var url = new TextBox { Text = "https://" };
+            var usuario = new TextBox();
+            var senha = new TextBox { PasswordChar = '●' };
+            c1.Children.Add(E.T("WebDAV · " + L.T("Endereço HTTPS"), 14, null, true));
+            c1.Children.Add(url);
+            c1.Children.Add(E.T(L.T("Usuário WebDAV"))); c1.Children.Add(usuario);
+            c1.Children.Add(E.T(L.T("Senha de app"))); c1.Children.Add(senha);
+            Button conectar = null;
+            conectar = E.B(L.T("Conectar WebDAV"), async () =>
+            {
+                conectar.IsEnabled = false;
+                try
+                {
+                    var conta = new ProvedorWebDav.Conta(url.Text?.Trim(), usuario.Text?.Trim(), senha.Text);
+                    if (!await ProvedorWebDav.ConfigurarAsync(Amb, new CofreLinux(Amb.Pasta, true), conta,
+                        () => Perguntar(L.T("Trocar de nuvem"), L.T("Ao trocar, os jogos deste aparelho serão desvinculados. Os saves serão preservados. Continuar?")))) return;
+                    w.Close();
+                    _n.MontarMotor(); Recarregar();
+                }
+                catch (Exception ex) { await Avisar("WebDAV", ex.Message); }
+                finally { senha.Text = ""; conectar.IsEnabled = true; }
+            });
+            c1.Children.Add(E.Linha(conectar));
+            w = Dialogo(L.T("Onde guardar…"), c1, 620);
+            await MostrarDialogo(w, "OndeGuardar");
+        }
+
+        /// <summary>A janelinha "Automático…": ligar e de quantos em quantos minutos (como no Windows).</summary>
+        async Task OpcoesAutomatico()
+        {
+            var est = Amb.Estado;
+            var p = new StackPanel { Spacing = 6 };
+            Window w = null;
+            p.Children.Add(E.T(L.T("Automático"), 16, null, true));
+            var liga = new CheckBox { Content = E.T(L.T("Sincronizar sozinho (nos jogos com automático ligado)"), 13), IsChecked = est.AutomaticoLigado };
+            p.Children.Add(liga);
+            p.Children.Add(E.T(L.T("De quantos em quantos minutos:"), 13, E.Fraco));
+            var min = new TextBox { Text = est.MinutosAutomatico.ToString(), Width = 80, HorizontalAlignment = HorizontalAlignment.Left };
+            p.Children.Add(min);
+            p.Children.Add(E.Linha(E.B(L.T("Salvar"), async () =>
+            {
+                if (!int.TryParse((min.Text ?? "").Trim(), out var m) || m < 1 || m > 120) { await Avisar(L.T("Automático"), L.T("Use um número de 1 a 120.")); return; }
+                Amb.Mudar(s => { s.AutomaticoLigado = liga.IsChecked == true; s.MinutosAutomatico = m; });
+                w.Close();
+                Recarregar();
+            }, true), E.B(L.T("Cancelar"), () => w.Close())));
+            w = Dialogo(L.T("Automático"), p, 480);
+            await MostrarDialogo(w, "Automatico");
+        }
+
+        // =============================== 3DS, SWITCH, CARTÃO R4 E RETROARCH (0.13, iguais ao Windows) ===============================
+        // O servidor roda no serviço do sistema (o "dono"); a janela lê como ele está pela API local, porque o código de
+        // pareamento só existe na memória dele. Senhas do RetroArch e do Fulldex ficam no estado.json (a janela lê direto).
+        const string Baixar = "https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/";
+
+        void Reabrir() { int i = _abas.SelectedIndex; if (i >= 1 && i < _abas.Items.Count && _abas.Items[i] is TabItem t) t.Content = Pagina(i); }
+
+        void Copiar(string texto) { try { _ = Clipboard?.SetTextAsync(texto); } catch { } }
+
+        Control AbaRede(int aba)
+        {
+            var p = new StackPanel();
+            if (aba == AbaR4) { p.Children.Add(E.Cx(CartaoR4())); return p; }
+            var carregando = E.T(L.T("Lendo…"), 13, E.Fraco);
+            p.Children.Add(carregando);
+            _ = MontarRede(p, carregando, aba);
+            return p;
+        }
+
+        async Task MontarRede(StackPanel p, Control carregando, int aba)
+        {
+            EstadoRede r;
+            try { r = await _n.RedeAsync(); }
+            catch (Exception ex) { r = new EstadoRede(Amb.Estado.ServidorLigado, false, ex.Message, Amb.Estado.ServidorPorta, null, Servidor.Enderecos(), null, 0, false); }
+            p.Children.Remove(carregando);
+            if (aba == Aba3ds) p.Children.Add(E.Cx(Cartao3ds(r)));
+            else if (aba == AbaSwitch) p.Children.Add(E.Cx(CartaoSwitch()));
+            else { p.Children.Add(E.Cx(CartaoRetroArch(r))); p.Children.Add(E.Cx(CartaoFulldex(r))); }
+            p.Children.Add(E.Cx(CartaoServidor(r, aba)));
+        }
+
+        Control Cartao3ds(EstadoRede r)
+        {
+            var c = new StackPanel { Spacing = 4 };
+            c.Children.Add(E.T(L.T("3DS pela rede (Wi-Fi de casa)"), 16, null, true));
+            c.Children.Add(E.T(L.T("O app GameModeSync do 3DS manda o save que você exportou no Checkpoint DIRETO para a nuvem; o Azahar/Citra dos PCs baixa de lá. Para jogar no 3DS, você puxa o save mais novo pelo próprio app do 3DS."), 13, E.Fraco));
+            c.Children.Add(E.T(L.T("Baixar o app do aparelho (copie para o cartão de memória dele):"), 13, E.Fraco));
+            c.Children.Add(E.Linha(
+                E.B(L.T("App do 3DS (.cia, FBI)"), () => Navegador.Abrir(Baixar + "GameModeSync-3DS.cia")),
+                E.B(L.T("App do 3DS (.3dsx)"), () => Navegador.Abrir(Baixar + "GameModeSync-3DS.3dsx"))));
+            if (r.Ligado && r.Rodando)
+            {
+                var nome = r.Jogo3ds == null ? null : _ultimos?.FirstOrDefault(j => j.Id == r.Jogo3ds)?.Nome ?? r.Jogo3ds;
+                c.Children.Add(E.T(r.Jogo3ds == null ? "⚠ " + Ponte3ds.SemJogo : L.F("Os saves do 3DS vão para o jogo \"{0}\" da nuvem.", nome), 13, r.Jogo3ds == null ? E.Cor("amarelo") : E.Fraco));
+            }
+            return c;
+        }
+
+        Control CartaoSwitch()
+        {
+            var c = new StackPanel { Spacing = 4 };
+            c.Children.Add(E.T(L.T("Switch pela rede (Wi-Fi de casa)"), 16, null, true));
+            c.Children.Add(E.T(L.T("O app GameModeSync do Switch manda o save do jogo DIRETO para a nuvem (jogo \"Saves do Switch\"). Para jogar no Switch, você traz o save mais novo pelo app do Switch e restaura pelo JKSV."), 13, E.Fraco));
+            c.Children.Add(E.T(L.T("Baixar o app do aparelho (copie para o cartão de memória dele):"), 13, E.Fraco));
+            c.Children.Add(E.Linha(E.B(L.T("App do Switch (.nro)"), () => Navegador.Abrir(Baixar + "GameModeSync-Switch.nro"))));
+            return c;
+        }
+
+        /// <summary>Liga/desliga e aplica já (no serviço, se é ele quem cuida).</summary>
+        async Task MudarRede(Action<EstadoLocal> mudar)
+        {
+            Amb.Mudar(mudar);
+            var erro = await _n.RedeAcaoAsync("conferir");
+            if (erro != null && Amb.Estado.ServidorLigado) Amb.Registro.Erro(erro);
+            Reabrir();
+        }
+
+        Control CartaoServidor(EstadoRede r, int aba)
+        {
+            var c = new StackPanel { Spacing = 4 };
+            var e = Amb.Estado;
+            c.Children.Add(E.T(L.T("Servidor da rede de casa"), 16, null, true));
+            c.Children.Add(E.T(L.T("O mesmo servidor atende o 3DS, o Switch, o RetroArch e o Fulldex. Ligar aqui liga para todos."), 13, E.Fraco));
+            var liga = new CheckBox { Content = E.T(L.T("Ligar o servidor da rede de casa (para o 3DS conversar com o GameModeSync)"), 13), IsChecked = e.ServidorLigado };
+            liga.IsCheckedChanged += (_, _) => _ = MudarRede(s => s.ServidorLigado = liga.IsChecked == true);
+            c.Children.Add(liga);
+            if (!e.ServidorLigado) return c;
+            if (r.Erro != null || !r.Rodando)
+                c.Children.Add(E.Selo("vermelho", r.Erro ?? L.T("O servidor não está ligado.")));
+            else if (aba != AbaRetroArch)
+            {
+                c.Children.Add(E.Selo("verde", L.T("Servidor ligado. No 3DS ou no Switch, abra o app e pareie com:")));
+                var ips = r.Enderecos ?? new List<string>();
+                c.Children.Add(E.T(L.F("Endereço: {0}   ·   Porta: {1}   ·   Código: {2} (vale 10 min)", ips.Count == 0 ? "?" : string.Join(L.T(" ou "), ips), r.Porta, r.Codigo), 15, null, true));
+                c.Children.Add(E.Linha(E.B(L.T("Novo código"), async () => { await _n.RedeAcaoAsync("codigo"); Reabrir(); })));
+            }
+            else c.Children.Add(E.Selo("verde", L.T("Servidor ligado.")));
+            c.Children.Add(E.T(L.T("Porta (troque só se der erro):"), 13, E.Fraco));
+            var porta = new TextBox { Text = e.ServidorPorta.ToString(), Width = 90 };
+            c.Children.Add(E.Linha(porta, E.B(L.T("Salvar porta"), async () =>
+            {
+                if (!int.TryParse((porta.Text ?? "").Trim(), out var n) || n < 1024 || n > 65535) { await Avisar(L.T("Porta"), L.T("Use um número de 1024 a 65535.")); return; }
+                await MudarRede(s => s.ServidorPorta = n);
+            })));
+            var pareados = e.Pareados.Where(x => x.Nome != "Plugin do Decky").ToList();
+            if (pareados.Count > 0 && aba != AbaRetroArch)
+            {
+                c.Children.Add(E.T(L.T("Aparelhos pareados:"), 14, null, true));
+                foreach (var pr in pareados)
+                {
+                    var linha = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+                    var tirar = E.B(L.T("Tirar"), async () =>
+                    {
+                        if (!await Perguntar(pr.Nome, L.F("Tirar o pareamento de \"{0}\"? Ele vai precisar parear de novo com um código.", pr.Nome))) return;
+                        Amb.Mudar(s => s.Pareados.RemoveAll(x => x.Token == pr.Token)); Reabrir();
+                    });
+                    DockPanel.SetDock(tirar, Dock.Right); linha.Children.Add(tirar);
+                    linha.Children.Add(E.T(pr.Nome + " · " + L.F("pareado {0}", L.Ha(pr.QuandoUtc)), 13));
+                    c.Children.Add(linha);
+                }
+            }
+            return c;
+        }
+
+        Control CartaoFulldex(EstadoRede r)
+        {
+            var c = new StackPanel { Spacing = 4 };
+            var e = Amb.Estado;
+            c.Children.Add(E.T("Pokémon Fulldex", 16, null, true));
+            var fulldex = new CheckBox { Content = E.T(L.T("Fulldex pela rede"), 13), IsChecked = e.FulldexLigado };
+            fulldex.IsCheckedChanged += async (_, _) =>
+            {
+                var ativo = fulldex.IsChecked == true;
+                if (ativo == Amb.Estado.FulldexLigado) return;
+                if (ativo && !await Perguntar("FullDex", L.T("Antes de ligar, faça backup dos saves no Switch ou celular e desligue a nuvem própria do Fulldex. Já fez isso?"))) { fulldex.IsChecked = false; return; }
+                if (ativo && string.IsNullOrEmpty(Amb.Estado.FulldexSenha))
+                    Amb.Mudar(s => s.FulldexSenha ??= Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(12)));
+                Amb.Mudar(s => s.FulldexLigado = ativo);
+                Reabrir();
+            };
+            c.Children.Add(fulldex);
+            if (e.FulldexLigado && r.Rodando && !string.IsNullOrEmpty(e.FulldexSenha))
+            {
+                var ip = r.Enderecos?.FirstOrDefault() ?? "?";
+                var ini = $"provider=webdav\nwebdav_url=http://{ip}:{r.Porta}/fulldex/\nwebdav_user={PonteFulldex.Usuario}\nwebdav_password={e.FulldexSenha}";
+                c.Children.Add(E.T(L.T("Só na rede de casa. No Switch ou celular, feche o Fulldex, copie estas opções para settings/cloud.ini e reabra o jogo. No PC, mantenha a nuvem do Fulldex desligada."), 13, E.Fraco));
+                c.Children.Add(E.T(ini, 13));
+                c.Children.Add(E.Linha(E.B(L.T("Copiar opções do Fulldex"), () => Copiar(ini))));
+            }
+            else if (e.FulldexLigado) c.Children.Add(E.T("⚠ " + L.T("Ligue o servidor da rede de casa (abaixo) para o Fulldex funcionar."), 13, E.Cor("amarelo")));
+            return c;
+        }
+
+        Control CartaoRetroArch(EstadoRede r)
+        {
+            var c = new StackPanel { Spacing = 4 };
+            var e = Amb.Estado;
+            c.Children.Add(E.T(L.T("RetroArch"), 16, null, true));
+            c.Children.Add(E.T(L.T("Na \"Sincronização na nuvem\" do RetroArch (Switch, celular, Deck...), escolha WebDAV e use os dados abaixo. Os saves e states vão DIRETO para a nuvem, em dois jogos do GameModeSync; ligue esses jogos à pasta do RetroArch de cada PC para tudo ficar igual."), 13, E.Fraco));
+            var liga = new CheckBox { Content = E.T(L.T("Ligar o RetroArch pela rede"), 13), IsChecked = e.RetroArchLigado };
+            liga.IsCheckedChanged += (_, _) => _ = MudarRede(s => s.RetroArchLigado = liga.IsChecked == true);
+            c.Children.Add(liga);
+            if (e.RetroArchLigado && !r.Rodando) c.Children.Add(E.T("⚠ " + L.T("Ligue o servidor da rede de casa (abaixo) para o RetroArch funcionar."), 13, E.Cor("amarelo")));
+            if (!e.RetroArchLigado || !r.Rodando) return c;
+            var ips = r.Enderecos ?? new List<string>();
+            var url = $"http://{(ips.Count == 0 ? "?" : ips[0])}:{r.Porta}/retroarch/";
+            c.Children.Add(E.T(L.F("Endereço (URL): {0}\nUsuário: {1}\nSenha: {2}", url, PonteRetroArch.Usuario, e.RetroArchSenha ?? "?"), 15, null, true));
+            c.Children.Add(E.Linha(
+                E.B(L.T("Copiar endereço"), () => Copiar(url)),
+                E.B(L.T("Nova senha"), async () =>
+                {
+                    if (!await Perguntar(L.T("Nova senha"), L.T("Trocar a senha do RetroArch? Os aparelhos vão precisar da senha nova."))) return;
+                    var erro = await _n.RedeAcaoAsync("ra-senha");
+                    if (erro != null) await Avisar(L.T("RetroArch"), erro);
+                    Reabrir();
+                })));
+            var nuvem = (_ultimos ?? new()).Where(j => j.Nuvem != null).OrderBy(j => j.Nome, StringComparer.CurrentCultureIgnoreCase).ToList();
+            foreach (var topo in PonteRetroArch.Topos)
+            {
+                var atual = topo == "saves" ? e.RetroArchSaves : e.RetroArchStates;
+                var nome = atual == null ? null : nuvem.FirstOrDefault(j => j.Id == atual)?.Nome;
+                var titulo = topo == "saves" ? L.T("Jogo da nuvem dos saves (pasta saves do RetroArch):") : L.T("Jogo da nuvem dos states (pasta states do RetroArch):");
+                var trocar = E.B(L.T("Trocar…"), async () =>
+                {
+                    var lista = new StackPanel { Spacing = 6 };
+                    lista.Children.Add(E.T(titulo, 14, null, true));
+                    Window w = null;
+                    foreach (var j in nuvem)
+                    {
+                        var jogo = j;
+                        var b = E.B(j.Nome, async () =>
+                        {
+                            w.Close();
+                            if (jogo.Id == atual) return;
+                            var erro = await _n.RedeAcaoAsync("ra-jogo", topo, jogo.Id);
+                            if (erro != null) await Avisar(L.T("RetroArch"), erro);
+                            Reabrir();
+                        }, j.Id == atual);
+                        b.HorizontalAlignment = HorizontalAlignment.Stretch;
+                        lista.Children.Add(b);
+                    }
+                    if (nuvem.Count == 0) lista.Children.Add(E.T(L.T("Nenhum jogo na nuvem ainda."), 13, E.Fraco));
+                    w = Dialogo(L.T("RetroArch"), new ScrollViewer { Content = lista, MaxHeight = 520 }, 460);
+                    await MostrarDialogo(w, "RetroArchJogo");
+                });
+                c.Children.Add(E.T(titulo, 13, E.Fraco));
+                c.Children.Add(E.Linha(E.T((nome ?? L.T("(criado sozinho na primeira sincronização)")) + "  ", 14, null, true), trocar));
+            }
+            if (r.PendentesRetroArch > 0)
+                c.Children.Add(E.T("⏳ " + L.F("{0} mudança(s) do RetroArch esperando ir para a nuvem.", r.PendentesRetroArch), 13, E.Cor("amarelo")));
+            return c;
+        }
+
+        Control CartaoR4()
+        {
+            var c = new StackPanel { Spacing = 4 };
+            var e = Amb.Estado;
+            c.Children.Add(E.T(L.T("Cartão R4 (microSD no leitor do PC)"), 16, null, true));
+            c.Children.Add(E.T(L.T("Quando você coloca o microSD do R4 no PC, os saves de DS vão DIRETO para a nuvem (jogo \"Saves do R4\"). Ligue cada save a um save do PC (RetroArch, Fulldex...) para ele ir também para lá. Para jogar no 3DS com o save mais novo, use \"Trazer para o cartão\"."), 13, E.Fraco));
+            var liga = new CheckBox { Content = E.T(L.T("Mandar os saves do R4 para a nuvem sozinho quando o cartão entrar no PC"), 13), IsChecked = e.R4Ligado };
+            liga.IsCheckedChanged += (_, _) => { Amb.Mudar(s => s.R4Ligado = liga.IsChecked == true); Reabrir(); };
+            c.Children.Add(liga);
+            var cartoes = PonteR4.Cartoes();
+            c.Children.Add(cartoes.Count == 0 ? E.T(L.T("Nenhum cartão do R4 no PC agora."), 13, E.Fraco) : E.Selo("verde", L.F("Cartão encontrado: {0}", cartoes[0].Nome)));
+            if (e.R4Ligacoes.Count > 0) c.Children.Add(E.T(L.F("{0} save(s) ligados a saves do PC.", e.R4Ligacoes.Count), 13, E.Fraco));
+            var regra = new CheckBox { Content = E.T(L.T("Ligar sozinho: Pokémon no Pokémon Fulldex, os outros jogos de DS no melonDS"), 13), IsChecked = e.R4LigarSozinho };
+            regra.IsCheckedChanged += (_, _) => { Amb.Mudar(s => s.R4LigarSozinho = regra.IsChecked == true); Reabrir(); };
+            c.Children.Add(regra);
+            if (e.R4LigarSozinho)
+            {
+                var r4 = _n.R4;
+                void Linha(string nome, string pasta, bool fulldex, string semPasta)
+                {
+                    var linha = new StackPanel { Spacing = 2, Margin = new Thickness(0, 4, 0, 0) };
+                    var botoes = new List<Control>();
+                    if (pasta == null) linha.Children.Add(E.T("⚠ " + nome + ": " + semPasta, 13, E.Cor("amarelo")));
+                    else if (r4.JogoDaPasta(pasta) != null) linha.Children.Add(E.Selo("verde", nome + ": " + pasta));
+                    else
+                    {
+                        linha.Children.Add(E.T(L.F("{0}: achei a pasta {1}, mas ela ainda não está no GameModeSync.", nome, pasta), 13, E.Cor("amarelo")));
+                        var por = E.B(L.F("Pôr o {0} no GameModeSync", nome), async () =>
+                        {
+                            if (M == null) return;
+                            var erro = await r4.PrepararAsync(M, fulldex);
+                            if (erro != null) await Avisar(nome, erro);
+                            await Atualizar(); Reabrir();
+                        }, true);
+                        por.IsEnabled = M != null;
+                        botoes.Add(por);
+                    }
+                    botoes.Add(E.B(L.T("Escolher a pasta…"), async () =>
+                    {
+                        var p = await EscolherPasta(L.F("Pasta de saves do {0}", nome));
+                        if (p == null) return;
+                        Amb.Mudar(s => { if (fulldex) s.R4FulldexPasta = p; else s.R4MelonDsPasta = p; });
+                        Reabrir();
+                    }));
+                    linha.Children.Add(E.Linha(botoes.ToArray()));
+                    c.Children.Add(linha);
+                }
+                var (mel, melInstalado) = r4.PastaMelonDs();
+                Linha("Pokémon Fulldex", r4.PastaFulldex(), true, L.T("não achei o Pokemon Fulldex.exe neste PC."));
+                Linha("melonDS", mel, false, melInstalado
+                    ? L.T("achei o melonDS, mas ele grava os saves ao lado das ROMs. No melonDS, abra Config → Path settings e escolha uma pasta só para os saves (Save files); depois volte aqui.")
+                    : L.T("não achei o melonDS neste PC. Depois de instalar, abra ele uma vez e escolha em Config → Path settings uma pasta só para os saves (Save files)."));
+            }
+            Button agora = null;
+            agora = E.B(L.T("Mandar os saves do cartão agora"), async () =>
+            {
+                var cartao = PonteR4.Cartoes().FirstOrDefault();
+                if (cartao == null || M == null) return;
+                agora.IsEnabled = false;
+                try
+                {
+                    var (resumo, _) = await _n.R4.CartaoEntrou(M, cartao);
+                    await Avisar(L.T("Cartão R4"), resumo ?? L.T("Pronto."));
+                }
+                catch (Exception ex) { await Avisar(L.T("Cartão R4"), ex.Message); }
+                await Atualizar(); Reabrir();
+            });
+            agora.IsEnabled = cartoes.Count > 0 && M != null;
+            c.Children.Add(E.Linha(agora));
+            return c;
         }
 
         void TrocarTema(string tema)
@@ -1049,7 +1448,7 @@ namespace GameModeSync.Linux
             return r.Count == 0 ? null : r[0].TryGetLocalPath();
         }
 
-        /// <summary>SÓ PARA TESTE (GMS_FOTO): fotografa as três abas e fecha.</summary>
+        /// <summary>SÓ PARA TESTE (GMS_FOTO): fotografa todas as abas (e algumas janelinhas) e fecha.</summary>
         string _fotoDialogo;
         async Task MostrarDialogo(Window w,string nome)
         {
@@ -1075,19 +1474,19 @@ namespace GameModeSync.Linux
             var jogo=M == null ? null : (await M.VerTodosAsync()).FirstOrDefault(x=>x.Nuvem?.Nome=="A · Platinum");
             if (jogo!=null) { await MenuPerfis(jogo); await Versoes(jogo); await Ligar(jogo); }
             _fotoDialogo=null;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < _abas.Items.Count; i++)
             {
                 _abas.SelectedIndex = i;
                 await Task.Delay(1500);
                 var tam = new PixelSize((int)Bounds.Width, (int)Bounds.Height);
                 using var rtb = new RenderTargetBitmap(tam);
                 rtb.Render(this);
-                if (i == 2 && _abas.Items[i] is TabItem { Content: ScrollViewer { Content: Control painel } })
+                if (i > 0 && _abas.Items[i] is TabItem { Content: ScrollViewer { Content: Border { Child: Control painel } } })
                 {
                     var tamanho = new PixelSize((int)Math.Ceiling(painel.Bounds.Width),(int)Math.Ceiling(painel.Bounds.Height));
                     using var inteira = new RenderTargetBitmap(tamanho);
                     inteira.Render(painel);
-                    inteira.Save(Path.Combine(pasta,$"linux-{L.Atual}-config.png"));
+                    inteira.Save(Path.Combine(pasta,$"linux-{L.Atual}-{(E.Claro ? "claro" : "escuro")}-{i}-inteira.png"));
                 }
                 rtb.Save(Path.Combine(pasta, $"linux-{L.Atual}-{(E.Claro ? "claro" : "escuro")}-{i}.png"));
             }

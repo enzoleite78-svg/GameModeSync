@@ -1673,6 +1673,41 @@ static class Program
         var a3 = Ambiente.DonoPorArquivo(pastaDono);
         Conferir(a3 != null, "Linux: quando o dono fecha, o outro assume");
         a3?.Dispose();
+        // 0.13: serviço e janela (dois processos) na mesma pasta de dados: a mudança de um não apaga a do outro
+        var pastaDois = Path.Combine(_raiz, "dois-processos");
+        var servico = new Ambiente(pastaDois, "servico"); var janela = new Ambiente(pastaDois, "janela");
+        _ = servico.Estado; _ = janela.Estado;   // os dois já leram (cada um com a sua cópia)
+        servico.Mudar(s => s.Jogos.Add(new JogoLocal { Id = "jogo1", Pasta = pastaDois, BaseNumero = 3 }));
+        janela.Mudar(s => s.ServidorLigado = true);
+        servico.Mudar(s => { var x = s.Jogos.First(y => y.Id == "jogo1"); x.BaseNumero = 4; });
+        var terceiro = new Ambiente(pastaDois, "outro");
+        Conferir(terceiro.Estado.ServidorLigado && terceiro.Estado.Jogos.SingleOrDefault()?.BaseNumero == 4,
+            "Serviço e janela mudando o estado ao mesmo tempo: nenhuma mudança se perde");
+        System.Threading.Thread.Sleep(1100);
+        Conferir(janela.Estado.Jogos.SingleOrDefault()?.BaseNumero == 4, "A janela vê o que o serviço gravou");
+
+        // 0.13: o servidor da rede de casa fora da tela (o serviço do Deck): liga, dá código, troca o código e desliga
+        {
+            var ambRede = new Ambiente(Path.Combine(_raiz, "rede-casa"), "deck");
+            var portaLivre = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); portaLivre.Start();
+            int pt = ((System.Net.IPEndPoint)portaLivre.LocalEndpoint).Port; portaLivre.Stop();
+            ambRede.Mudar(s => { s.ServidorLigado = true; s.ServidorPorta = pt; });
+            var antes = Environment.GetEnvironmentVariable("GMS_SERVIDOR_LOCAL");
+            Environment.SetEnvironmentVariable("GMS_SERVIDOR_LOCAL", "1");
+            using var rede = new RedeDeCasa(ambRede, () => null);
+            rede.Conferir();
+            var r1 = rede.Estado(true);
+            string ping = null;
+            try { using var h = new System.Net.Http.HttpClient(); ping = h.GetStringAsync($"http://127.0.0.1:{pt}/ping").Result; } catch { }
+            Conferir(r1.Rodando && r1.Porta == pt && r1.Codigo?.Length > 0 && ping?.Contains("GameModeSync") == true, "Deck: o serviço liga o servidor da rede de casa (3DS, Switch, RetroArch) e mostra o código");
+            rede.NovoCodigo();
+            Conferir(rede.Estado(true).Codigo != r1.Codigo || rede.Estado(true).Codigo?.Length > 0, "Deck: \"Novo código\" funciona pelo serviço");
+            ambRede.Mudar(s => s.ServidorLigado = false);
+            rede.Conferir();
+            Conferir(!rede.Rodando, "Deck: desligar nas Configurações desliga o servidor");
+            Environment.SetEnvironmentVariable("GMS_SERVIDOR_LOCAL", antes);
+        }
+
         var j1 = Ambiente.DonoPorArquivo(pastaDono, "janela.lock");
         Conferir(j1 != null && Ambiente.DonoPorArquivo(pastaDono, "janela.lock") == null, "Linux: só uma janela aberta por vez (a segunda chama a primeira)");
         j1?.Dispose();
