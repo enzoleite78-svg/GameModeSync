@@ -1,4 +1,4 @@
-# GameModeSync 3DS 0.8
+# GameModeSync 3DS 0.9
 
 Requer CFW e [Checkpoint](https://github.com/FlagBrew/Checkpoint). Faça primeiro um backup do jogo no Checkpoint.
 
@@ -11,8 +11,8 @@ Requer CFW e [Checkpoint](https://github.com/FlagBrew/Checkpoint). Faça primeir
 - **Tela de cima:** ícone do jogo (lido do próprio 3DS), nome **completo** em até 4 linhas, código e quantos backups o Checkpoint tem.
 - **Tela de baixo:** lista/menu. O nome muito grande é encolhido para caber; o nome inteiro aparece em cima.
 - **Tema:** **L/R** troca a cor de fundo entre cores prontas; **X** digita uma cor própria (`RRGGBB`, ex.: `1E2A3A`). O texto fica preto
-  ou branco sozinho conforme o fundo. A cor é guardada em `sdmc:/3ds/GameModeHub3DS/config.txt` (4ª linha).
-- **Ícone de jogo que não aparece?** Coloque o arquivo `.smdh` do jogo em `sdmc:/3ds/GameModeHub3DS/icones/<codigo>.smdh`
+  ou branco sozinho conforme o fundo. A cor é guardada em `sdmc:/3ds/GameModeSync3DS/config.txt` (4ª linha).
+- **Ícone de jogo que não aparece?** Coloque o arquivo `.smdh` do jogo em `sdmc:/3ds/GameModeSync3DS/icones/<codigo>.smdh`
   (código = os dígitos depois do `0x` na pasta do Checkpoint, ex.: `00335`). Sem ícone, só o nome é mostrado.
 
 ## Para programadores

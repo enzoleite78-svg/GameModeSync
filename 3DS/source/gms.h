@@ -32,6 +32,7 @@ extern char g_ip[32],g_porta[8],g_token[128];
 extern C2D_TextBuf tb,tbm;
 extern char nomes[MAX_ARQS][MAX_REL];
 extern int g_nn,g_estourou;
+extern int g_espera;            // ms esperando a resposta do PC (o envio para a nuvem pede mais)
 int espera_fd(int fd, short ev, int ms);
 int http(const char *metodo, const char *caminho, const void *corpo, size_t ncorpo, unsigned char **saida, size_t *nsaida);
 int json_str(const char *j, const char *campo, char *out, size_t tam);

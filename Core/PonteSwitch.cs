@@ -1,6 +1,6 @@
 // ======================================================================================================
 //  ARQUIVO: GameModeSync/Core/PonteSwitch.cs
-//  PONTE DO SWITCH: o app GameModeHub-Switch (o mesmo de sempre) conversa com o GameModeSync pela rede de casa, com as
+//  PONTE DO SWITCH: o app GameModeSync do Switch conversa com o GameModeSync pela rede de casa, com as
 //  MESMAS rotas e respostas em texto (TAB) que ele usa com o GameModeHub — não precisa de versão nova no Switch.
 //  - SWITCH -> NUVEM: /switch/comecar (quantos arquivos e bytes), /switch/pasta, /switch/enviar (cada arquivo, conferido
 //    pelo SHA-256 calculado no Switch) e /switch/confirmar: confere se chegou tudo, recusa save em branco e manda DIRETO

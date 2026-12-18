@@ -18,7 +18,7 @@
 //    id = codigo do jogo em 16 digitos; saves do aparelho (nao de um usuario) levam "-aparelho".
 //
 //  ARQUIVOS: tela.c (desenho e letras) · jpeg.c (icones) · rede.c (HTTP e achar o PC) · main.c (jogos, envio, recebimento, telas)
-//  NO CARTAO SD: sdmc:/switch/GameModeHub-Switch/config.txt (endereco, porta, token e nome do PC)
+//  NO CARTAO SD: sdmc:/switch/GameModeSync-Switch/config.txt (endereco, porta, token e nome do PC)
 //  COMPILAR: devkitPro com libnx -> `make`. Nao precisa de nenhuma outra biblioteca.
 // =====================================================================================================================
 #include "rede.h"
@@ -33,8 +33,9 @@
 #include <unistd.h>
 
 #include "idiomas.h"
-#define VERSAO "0.2"
-#define DIR_APP "sdmc:/switch/GameModeHub-Switch"
+#define VERSAO "0.3"
+#define DIR_APP "sdmc:/switch/GameModeSync-Switch"
+#define CFG_ANTIGO "sdmc:/switch/GameModeHub-Switch/config.txt"   // do app antigo: so lido, nunca alterado
 #define ARQ_CFG DIR_APP "/config.txt"
 #define DIR_TEMP DIR_APP "/baixando"
 #define DIR_JKSV "sdmc:/JKSV"
@@ -176,8 +177,13 @@ static int digita(const char *titulo, const char *guia, int max, int ponto, char
 // =====================================================================================================================
 static void le_linha(FILE *f, char *o, int n) { if (fgets(o, n, f)) o[strcspn(o, "\r\n")] = 0; else o[0] = 0; }
 static void le_cfg(void) {
-    FILE *f = fopen(ARQ_CFG, "r"); if (!f) return;
+    int antigo = 0;
+    FILE *f = fopen(ARQ_CFG, "r");
+    if (!f) { f = fopen(CFG_ANTIGO, "r"); antigo = 1; }      // primeira vez com o nome novo
+    if (!f) return;
     le_linha(f, g_ip, sizeof g_ip); le_linha(f, g_porta, sizeof g_porta); le_linha(f, g_token, sizeof g_token); le_linha(f, g_pc, sizeof g_pc); fclose(f);
+    // o app antigo pode ter pareado com o GameModeHub (outro programa, outra porta): pareia de novo com o GameModeSync
+    if (antigo) g_token[0] = 0;
 }
 static void salva_cfg(void) {
     mkdir("sdmc:/switch", 0777); mkdir(DIR_APP, 0777);

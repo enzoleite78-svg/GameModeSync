@@ -186,7 +186,7 @@ A instalação cria o atalho no menu e um serviço do usuário que deixa o GameM
 <details open>
 <summary><b>🔺 Nintendo 3DS e 🔴 Nintendo Switch</b></summary>
 
-**GameModeSync 3DS 0.8 e Switch 0.2** encontram o PC na rede e indicam se o save mudou aqui, está igual, tem novidade na nuvem ou nunca foi enviado. No Switch, o envio em lote pula os iguais. No 3DS, escolha o backup do Checkpoint. A volta cria uma pasta nova.
+**GameModeSync 3DS 0.9 e Switch 0.3** encontram o PC na rede e indicam se o save mudou aqui, está igual, tem novidade na nuvem ou nunca foi enviado. No Switch, o envio em lote pula os iguais. No 3DS, escolha o backup do Checkpoint. A volta cria uma pasta nova.
 
 <p><img src="imagens/3ds-jogos.jpg" width="31%" alt="Lista do 3DS no Azahar"> <img src="imagens/3ds-envio.jpg" width="31%" alt="Envio no Azahar"> <img src="imagens/3ds-volta.jpg" width="31%" alt="Volta ao Checkpoint no Azahar"></p>
 
@@ -198,7 +198,7 @@ Capturas do 3DS no Azahar com saves fictícios.
 | 🔺 3DS (Homebrew Launcher) | [⬇ `GameModeSync-3DS.3dsx`](https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/GameModeSync-3DS.3dsx) | Copie para `sdmc:/3ds/` |
 | 🔴 Switch | [⬇ `GameModeSync-Switch.nro`](https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/GameModeSync-Switch.nro) | Copie para `sdmc:/switch/` e abra pelo Homebrew Menu |
 
-Precisa de um aparelho desbloqueado (homebrew). Os saves do 3DS saem pelo **Checkpoint**; os do Switch voltam pelo **JKSV**.
+Precisa de um aparelho desbloqueado (homebrew). Se você tinha o app antigo **GameModeHub** no 3DS ou no Switch, instale o novo por cima e pareie de novo uma vez (o tema e o endereço do PC vêm junto). Os saves do 3DS saem pelo **Checkpoint**; os do Switch voltam pelo **JKSV**.
 
 1. No PC ou no Deck: abra a aba **3DS** (ou **Switch**) → **Ligar o servidor da rede de casa**.
 2. No aparelho, abra o app **GameModeSync** (do 3DS ou do Switch) e pareie com o **código de 6 números** que aparece no PC.

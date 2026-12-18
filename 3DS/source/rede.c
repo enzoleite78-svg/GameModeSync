@@ -6,6 +6,8 @@ int espera_fd(int fd, short ev, int ms) {
     return r > 0 && (p.revents & ev);
 }
 
+int g_espera = 10000;
+
 static int envia_tudo(int fd, const void *d, size_t n) {
     const char *p = d;
     while (n) {
@@ -42,7 +44,7 @@ int http(const char *metodo, const char *caminho, const void *corpo, size_t ncor
     long fim_cab = -1, tam_corpo = -1; int status = 0;
     for (;;) {
         if (fim_cab >= 0 && tam_corpo >= 0 && len >= (size_t)(fim_cab + tam_corpo)) break;
-        if (!espera_fd(fd, POLLIN, 10000)) break;
+        if (!espera_fd(fd, POLLIN, g_espera)) break;
         if (len == cap) {
             if (cap >= (size_t)MAX_ARQ + 8192) break;
             cap *= 2; unsigned char *nb = realloc(buf, cap + 1);

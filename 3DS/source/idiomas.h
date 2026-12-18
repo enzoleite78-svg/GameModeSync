@@ -64,6 +64,8 @@ static const char *const mensagens[][3]={
     {"Nao consegui falar com o PC (%d).", "PC unavailable (%d).", "PC no disponible (%d)."},
     {"O PC nao tem save desse jogo\n(ou o emulador ainda nao o criou).\nAbra o jogo uma vez no Azahar.", "No save yet. Open the game in Azahar.", "Sin partida. Abre el juego en Azahar."},
     {"\nPronto! Abra o Checkpoint, escolha\neste jogo e restaure o backup\n\"%s\".", "\nRestore in Checkpoint:\n%s", "\nRestaura en Checkpoint:\n%s"},
+    {"\nGuardando na nuvem...\n(pode levar ate 2 minutos)", "\nSaving to the cloud...\n(up to 2 minutes)", "\nGuardando en la nube...\n(hasta 2 minutos)"},
+    {"\nO PC nao respondeu a tempo.\nO save pode ter ido: confira\nna aba 3DS do GameModeSync.", "\nNo answer from the PC.\nIt may have been saved:\ncheck the 3DS tab on the PC.", "\nEl PC no respondio.\nPuede que se haya guardado:\nrevisa la pestana 3DS del PC."},
     {"Nuvem / Aparelho","Cloud / Device","Nube / Dispositivo"},
     {"Ajustes","Settings","Ajustes"},
     {"OK Igual   ↑ Mudou aqui\n↓ Nuvem nova   ○ Nunca enviado\nB Voltar","OK Same   ↑ Local change\n↓ New cloud save   ○ Never sent\nB Back","OK Igual   ↑ Cambio local\n↓ Nube nueva   ○ Nunca enviado\nB Volver"},

@@ -15,8 +15,8 @@
 //    Todas (menos /pair) levam o cabecalho X-GMH-Token com o token guardado no config.
 //
 //  ARQUIVOS NO CARTAO SD
-//    sdmc:/3ds/GameModeHub3DS/config.txt   linhas: endereco do PC, porta, token, cor de fundo (RRGGBB, opcional)
-//    sdmc:/3ds/GameModeHub3DS/icones/<codigo>.smdh  (opcional) icone/nome para um jogo que o 3DS nao informa sozinho
+//    sdmc:/3ds/GameModeSync3DS/config.txt   linhas: endereco do PC, porta, token, cor de fundo (RRGGBB, opcional)
+//    sdmc:/3ds/GameModeSync3DS/icones/<codigo>.smdh  (opcional) icone/nome para um jogo que o 3DS nao informa sozinho
 //
 //  TELAS (biblioteca citro2d)
 //    Cima : icone do jogo (lido do proprio 3DS), nome COMPLETO em ate 3 linhas, codigo e numero de backups.
@@ -32,8 +32,9 @@
 // =====================================================================================================================
 #include "gms.h"
 #include "idiomas.h"
-#define VERSAO "0.8"
-#define DIR_APP "sdmc:/3ds/GameModeHub3DS"
+#define VERSAO "0.9"
+#define DIR_APP "sdmc:/3ds/GameModeSync3DS"
+#define DIR_ANTIGO "sdmc:/3ds/GameModeHub3DS"   // pasta do app antigo: so lida (tema, idioma e icones), nunca alterada
 #define ARQ_CFG DIR_APP "/config.txt"
 #define DIR_ICONES DIR_APP "/icones"
 #define DIR_CHECKPOINT "sdmc:/3ds/Checkpoint/saves"
@@ -176,10 +177,12 @@ static int acha_titulo(const char *tok) {
     return -1;
 }
 
-// Le o SMDH (0x36C0 bytes) do jogo. Primeiro tenta o arquivo manual sdmc:/3ds/GameModeHub3DS/icones/<codigo>.smdh.
+// Le o SMDH (0x36C0 bytes) do jogo. Primeiro tenta o arquivo manual sdmc:/3ds/GameModeSync3DS/icones/<codigo>.smdh
+// (ou o da pasta do app antigo).
 static int le_smdh(const char *tok, int idx, u8 *buf) {
     char cam[160]; snprintf(cam, sizeof cam, DIR_ICONES "/%s.smdh", tok);
     FILE *f = fopen(cam, "rb");
+    if (!f) { snprintf(cam, sizeof cam, DIR_ANTIGO "/icones/%s.smdh", tok); f = fopen(cam, "rb"); }
     if (f) { size_t n = fread(buf, 1, 0x36C0, f); fclose(f); if (n == 0x36C0) return 1; }
     if (idx < 0) return 0;
     // ExeFS "icon" do titulo, aberto pelo arquivo (ARCHIVE_SAVEDATA_AND_CONTENT = 0x2345678a)
@@ -414,7 +417,7 @@ static void espera_tecla(u32 tecla) {
 }
 
 // =====================================================================================================================
-//  CONFIGURACAO (sdmc:/3ds/GameModeHub3DS/config.txt)
+//  CONFIGURACAO (sdmc:/3ds/GameModeSync3DS/config.txt)
 // =====================================================================================================================
 static void salva_cfg(void) {
     mkdir("sdmc:/3ds", 0777); mkdir(DIR_APP, 0777);
@@ -431,6 +434,8 @@ static void acha_tema_atual(void) {
 }
 static void le_cfg(void) {
     FILE *f = fopen(ARQ_CFG, "r");
+    int antigo = 0;
+    if (!f) { f = fopen(DIR_ANTIGO "/config.txt", "r"); antigo = 1; }   // primeira vez com o nome novo
     if (!f) return;
     char cor_txt[16] = "";
     if (fgets(g_ip, sizeof g_ip, f)) tira_nl(g_ip);
@@ -439,6 +444,8 @@ static void le_cfg(void) {
     if (fgets(cor_txt, sizeof cor_txt, f)) { tira_nl(cor_txt); if (strlen(cor_txt) == 6) g_bg_rgb = (u32)strtoul(cor_txt, NULL, 16); }
     if(fgets(cor_txt,sizeof cor_txt,f) && cor_txt[0]>='0' && cor_txt[0]<='2') idioma_ui=cor_txt[0]-'0';
     fclose(f);
+    // do app antigo vem so o tema, o idioma e o endereco: o pareamento pode ser de outro programa (GameModeHub), entao pareia de novo
+    if (antigo) g_token[0] = 0;
 }
 
 // ---------- teclados (swkbd) ----------
@@ -713,11 +720,14 @@ static void envia_backup(const char *pasta_jogo, const char *backup, const char 
         msg(TR(39), nomes[i], (unsigned)nd);
     }
     snprintf(dir, sizeof dir, "/3ds/confirmar?id=%s", tok);
+    msg("%s", TR(62));
     unsigned char *r; size_t nr;
+    g_espera = 120000;                 // o PC so responde depois de guardar no Google Drive
     int st = http("POST", dir, "", 0, &r, &nr);
+    g_espera = 10000;
     char txt[200] = "";
     if (r) { if (!json_str((char *)r, "resumo", txt, sizeof txt)) json_str((char *)r, "erro", txt, sizeof txt); }
-    if (st == 200) msg(TR(40), txt); else msg(TR(41), st, txt);
+    if (st == 200) msg(TR(40), txt); else if (st == 0) msg("%s", TR(63)); else msg(TR(41), st, txt);
     free(r);
 }
 

@@ -1,6 +1,6 @@
 // ======================================================================================================
 //  ARQUIVO: GameModeSync/Core/Ponte3ds.cs
-//  PONTE DO 3DS: o app GameModeHub-3DS (o mesmo de sempre) conversa com o GameModeSync pela rede de casa.
+//  PONTE DO 3DS: o app GameModeSync do 3DS conversa com o GameModeSync pela rede de casa.
 //  - 3DS -> NUVEM: o save exportado no 3DS (backup do Checkpoint) chega em partes (/3ds/enviar), fica numa área de espera
 //    e, no /3ds/confirmar, vai DIRETO PARA A NUVEM como versão nova do jogo do Azahar/Citra (Motor.SubstituirNaNuvemAsync),
 //    na pasta "<título>/data/00000001/". Nenhuma pasta deste PC é mexida aqui: o Azahar/Citra de cada PC baixa da nuvem

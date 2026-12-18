@@ -1,4 +1,4 @@
-# GameModeSync para Nintendo Switch (0.2)
+# GameModeSync para Nintendo Switch (0.3)
 
 Programa homebrew (`.nro`) que manda os saves dos jogos do Switch para o PC, pela rede de casa, e traz de volta.
 Precisa de um Switch **desbloqueado** (Atmosphère) e do GameModeSync 0.10 beta no PC.

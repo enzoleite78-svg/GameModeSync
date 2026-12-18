@@ -44,7 +44,7 @@ DATA		:=	data
 INCLUDES	:=	include
 APP_TITLE	:=	GameModeSync Switch
 APP_AUTHOR	:=	e_Almeida25
-APP_VERSION	:=	0.2
+APP_VERSION	:=	0.3
 #ROMFS	:=	romfs
 
 #---------------------------------------------------------------------------------

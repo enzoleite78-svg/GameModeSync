@@ -1369,7 +1369,7 @@ static class Program
         try { Directory.Delete(outro, true); } catch { }
     }
 
-    /// <summary>[19] 0.8: Switch de mentira conversando pela rede (mesmo texto com TAB do app GameModeHub-Switch).</summary>
+    /// <summary>[19] 0.8: Switch de mentira conversando pela rede (mesmo texto com TAB do app do Switch).</summary>
     static async Task PonteSwitchTeste()
     {
         Console.WriteLine("\n[19] Switch pela rede (0.8)");
@@ -1524,7 +1524,9 @@ static class Program
         Directory.CreateDirectory(tituloDeck); await deck.M.LigarAsync(id, tituloDeck); await deck.M.SincronizarAsync(id);
 
         var ponte = new Ponte3ds(pc.M.Ambiente, () => pc.M);
-        var srv = new Servidor(pc.M.Ambiente, p => p.Caminho.StartsWith("/3ds/") ? ponte.Responder(p) : Task.FromResult<Servidor.Resposta>(null), Ponte3ds.Uploads);
+        // no Azahar, o confirmar demora 25 s, como o Google Drive de verdade (o app do 3DS não pode desistir antes)
+        async Task<Servidor.Resposta> Rota3ds(Servidor.Pedido p) { if (azahar != null && p.Caminho == "/3ds/confirmar") await Task.Delay(25000); return await ponte.Responder(p); }
+        var srv = new Servidor(pc.M.Ambiente, p => p.Caminho.StartsWith("/3ds/") ? Rota3ds(p) : Task.FromResult<Servidor.Resposta>(null), Ponte3ds.Uploads);
         int porta = PortaLocal();
         Conferir(srv.Ligar(porta, soEstePC: true) == null, "Servidor liga numa porta");
         using var http = new System.Net.Http.HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{porta}"), Timeout = TimeSpan.FromSeconds(60) };
@@ -1546,7 +1548,7 @@ static class Program
 
         if (azahar != null)
         {
-            Escrever(azahar,"sdmc/3ds/GameModeHub3DS/config.txt",$"127.0.0.1\n{porta}\n{token}\n14181F\n0\n");
+            Escrever(azahar,"sdmc/3ds/GameModeSync3DS/config.txt",$"127.0.0.1\n{porta}\n{token}\n14181F\n0\n");
             Escrever(azahar,"sdmc/3ds/Checkpoint/saves/0x0055D Jogo de teste/Backup/main","save do console");
             Escrever(azahar,"sdmc/3ds/Checkpoint/saves/0x00308 Segundo jogo/Backup/main","outro jogo");
             Console.WriteLine("Azahar portátil pronto.");
