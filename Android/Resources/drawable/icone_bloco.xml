@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+ android:width="24dp" android:height="24dp" android:viewportWidth="64" android:viewportHeight="64">
+ <!-- Só as setas: o bloco rápido e as notificações usam o desenho como silhueta de uma cor. -->
+ <path android:strokeColor="#ffffff" android:strokeWidth="6" android:strokeLineJoin="round" android:strokeLineCap="round"
+  android:pathData="M20 30a12 12 0 0 1 21-8M43 14v10H33M44 34a12 12 0 0 1-21 8M21 50V40h10"/>
+</vector>

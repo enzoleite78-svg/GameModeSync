@@ -45,6 +45,7 @@ namespace GameModeSync
         public static List<Cartao> Cartoes()
         {
             var r = new List<Cartao>();
+            if (OperatingSystem.IsAndroid()) return r;
             var teste = Environment.GetEnvironmentVariable("GMS_R4_TESTE");
             if (!string.IsNullOrEmpty(teste))
             {

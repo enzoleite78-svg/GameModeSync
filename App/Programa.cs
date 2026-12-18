@@ -23,8 +23,8 @@ namespace GameModeSync.App
 {
     public static class Programa
     {
-        public const string Versao = "0.14.2 beta";
-        public static readonly Version VersaoNumero = new(0, 14, 2);
+        public const string Versao = "0.15 beta";
+        public static readonly Version VersaoNumero = new(0, 15, 0);
 
         [STAThread]
         public static int Main(string[] args)

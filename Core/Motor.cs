@@ -252,9 +252,19 @@ namespace GameModeSync
         {
             if (l == null) return new EstadoJogo { Id = n.Id, Nome = n.Nome, Nuvem = n, Situacao = Situacao.NaoLigado, Detalhe = L.T("Não está ligado a nenhuma pasta deste aparelho.") };
             var r = Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa, semCache);
-            var (s, d) = Decidir(l, r, n);
+            var (s, d) = ForaDoFormatoDs(l,r,n.Atual) ? (Situacao.Erro, AvisoDs) : Decidir(l, r, n);
             return new EstadoJogo { Id = n.Id, Nome = n.Perfil == null ? n.Nome : n.Nome + " · " + n.Perfil, Nuvem = n, Local = l, Retrato = r, Situacao = s, Detalhe = d };
         }
+
+        // O vínculo melonDS do celular só aceita saves crus, inclusive após a primeira ligação.
+        bool ForaDoFormatoDs(JogoLocal l, Retrato local, Versao nuvem)
+        {
+            if (Ambiente.Programa != "android" || l.Processos?.Contains("me.magnum.melonds") != true) return false;
+            static bool Outro(ArquivoInfo a) => !(a.Caminho.EndsWith(".sav", StringComparison.OrdinalIgnoreCase) || a.Caminho.EndsWith(".srm", StringComparison.OrdinalIgnoreCase));   // .srm: saves de GBA que o cartão R4 manda para o mesmo destino
+            return local.Arquivos.Any(Outro) || nuvem?.Arquivos.Any(Outro) == true;
+        }
+
+        static string AvisoDs => L.T("Escolha uma pasta exclusiva de saves .sav, separada das ROMs e dos arquivos .dsv.");
 
         static string Reducao(long antes, long agora, JogoLocal jogo) =>
             jogo?.IgnorarReducao != true && antes > 64 * 1024 && agora * 4 < antes
@@ -305,7 +315,7 @@ namespace GameModeSync
             return copia;
         }
 
-        static string Sistema => OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsLinux() ? "Linux" : Environment.OSVersion.Platform.ToString();
+        static string Sistema => OperatingSystem.IsAndroid() ? "Android" : OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsLinux() ? "Linux" : Environment.OSVersion.Platform.ToString();
         static string Programa(JogoLocal l) => l.Processos?.FirstOrDefault();
         public static string AvisoState(JogoLocal l,Versao v)
         {
@@ -650,7 +660,10 @@ namespace GameModeSync
             {
                 var r = await Task.Run(() => Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa), ct);
                 if (r.Erro != null) return Falha(n, r.Erro);
+                if (ForaDoFormatoDs(l, r, n.Atual)) return Falha(n, AvisoDs);
                 var (sit, det) = Decidir(l, r, n);
+                if (EmuladorAbertoExtra != null && (sit != Situacao.EmDia || escolha != Escolha.Auto) && EmuladorAberto(l) is string aberto)   // em dia e sem escolha: nada a gravar, não marca falha
+                    return Falha(n, L.F("Feche o {0} antes: com ele aberto o save seria sobrescrito quando ele fechar.", aberto));
                 if (escolha == Escolha.Dormir)
                 {
                     if (sit != Situacao.Enviar || !n.Automatico || !Ambiente.Estado.AutomaticoLigado || EmuladorAberto(l) != null)
@@ -722,6 +735,7 @@ namespace GameModeSync
                 var ret = await Task.Run(() => Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa), ct);
                 if (ret.Erro != null) return Falha(n, ret.Erro);
                 if (ret.Arquivos.Count == 0) return Falha(n, L.T("A pasta está vazia: não há o que enviar."));
+                if (ForaDoFormatoDs(l, ret, n.Atual)) return Falha(n, AvisoDs);
                 if (!escolhido && ret.PokemonRuim) return Falha(n,SavePokemon.Alerta);
                 if (!escolhido && n.Atual != null && Reducao(BytesComparaveis(l, Filtrar(l,n.Atual.Arquivos), ret.Arquivos),ret.Bytes,l) is string reducao)
                     return Falha(n,reducao);
@@ -786,6 +800,8 @@ namespace GameModeSync
                 n.Formato = 2;
                 if (Minha is { } vm) n.VersaoApp = vm.ToString(3);
                 ct.ThrowIfCancellationRequested();
+                if (EmuladorAbertoExtra != null && EmuladorAberto(l) is string aberto)
+                    return Falha(n, L.F("Feche o {0} antes: com ele aberto o save seria sobrescrito quando ele fechar.", aberto));
                 if (causa == "dormir" && EmuladorAberto(l) != null) return new(true,"");
                 try { await GravarJogoAsync(CJogo(n.Id), Json.Bytes(n), et, ct); gravou = true; }
                 catch (ConflitoNaNuvemException) { return Falha(n, L.T("Outro aparelho enviou este jogo ao mesmo tempo. Nada foi perdido: sincronize de novo para ver quem ficou.")); }
@@ -1147,6 +1163,7 @@ namespace GameModeSync
                 var ext = Path.Combine(temp, "x");
                 var r = await Task.Run(() => Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa), ct);
                 if (r.Erro != null) return Falha(n, r.Erro);
+                if (ForaDoFormatoDs(l, r, v)) return Falha(n, AvisoDs);
                 v=Filtrar(l,v);
                 if (l.Mapa!=null && v.Arquivos.Count==0) return Falha(n,L.T("Essa cópia não tem save (está vazia ou em branco)."));
                 var avisoState=AvisoState(l,v);
@@ -1520,8 +1537,12 @@ namespace GameModeSync
         }
 
         // =============================== AJUDANTES ===============================
+        public static Func<JogoLocal, string> EmuladorAbertoExtra { get; set; }
+
         public static string EmuladorAberto(JogoLocal l)
         {
+            if (EmuladorAbertoExtra is { } verificar) return verificar(l);
+            if (OperatingSystem.IsAndroid()) return L.T("Emulador");
             foreach (var p in l.Processos ?? new())
             {
                 var nome = p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? p[..^4] : p;

@@ -36,6 +36,14 @@ static class Program
             await Ponte3dsTeste(args[1]);
             return _falhas == 0 ? 0 : 1;
         }
+        if (args.Length == 1 && args[0] == "cenario-android")
+        {
+            _raiz = Environment.GetEnvironmentVariable("GMS_DADOS");
+            if (string.IsNullOrWhiteSpace(_raiz) || Directory.Exists(_raiz)) return 1;
+            var (pc, _, _) = Montar();
+            await DestinoAndroid(pc);
+            return 0;
+        }
         if (args.Length == 2 && args[0] == "cenario") { await Cenario(args[1]); return 0; }
         // empacotar para o Linux: tar.gz com permissão de executar (o tar do Windows não guarda isso). Uso: tar <saida.tar.gz> <pasta dentro> <arquivos...>
         if (args.Length >= 4 && args[0] == "tar") { Empacotar(args[1], args[2], args.Skip(3).ToArray()); return 0; }
@@ -88,6 +96,7 @@ static class Program
             await SoOQueMudouTeste();
             await Ponte3dsTeste();
             await PonteSwitchTeste();
+            await AndroidTeste();
             await PonteRetroArchTeste();
             await PonteR4Teste();
             await R4RegraTeste();
@@ -1151,6 +1160,88 @@ static class Program
         }
     }
 
+    /// <summary>Destino de DS compartilhado pela aba R4, com duas versões de teste.</summary>
+    static async Task<string> DestinoAndroid(Aparelho pc)
+    {
+        var pasta = Path.Combine(pc.Saves, "DS");
+        Escrever(pasta, "Aventura.sav", "DS no PC");
+        var id = await new PonteR4(pc.M.Ambiente).VincularDestino(pc.M, pasta, false, []);
+        await pc.M.SincronizarAsync(id);
+        Escrever(pasta, "Aventura.sav", "DS no PC 2");
+        await pc.M.SincronizarAsync(id);
+        return id;
+    }
+
+    static async Task AndroidTeste()
+    {
+        var (origem, celular, pastaNuvem) = Montar();
+        var android = new Ambiente(Path.Combine(celular.Saves,"..","gms"),"android") { VersaoApp = new Version(0,15,0) };
+        var motor = new Motor(android, new ProvedorPasta(pastaNuvem));
+        var ponte = new PonteR4(android);
+        Conferir(await ponte.JogoDestino(motor,false)==null, "Android não cria um destino DS sem o PC");
+        var ds = await DestinoAndroid(origem);
+        Conferir(await ponte.JogoDestino(motor,false)==ds && await ponte.JogoDestino(motor,true)==null,
+            "Android usa o destino DS anunciado pela aba R4 do PC");
+        await motor.LigarAsync(ds, celular.Saves, ["me.magnum.melonds"]);
+        const string jogo = "Aventura.sav";
+        string pasta = Path.Combine(origem.Saves,"DS");
+        Conferir((await motor.SincronizarAsync(ds)).Ok && Ler(celular.Saves,jogo)==Ler(pasta,jogo),
+            "PC → Android preserva bytes do .sav");
+        Escrever(celular.Saves,jogo,"DS no celular");
+        try
+        {
+            Motor.EmuladorAbertoExtra = _ => "me.magnum.melonds";
+            Conferir(!(await motor.SincronizarAsync(ds)).Ok && (await motor.JogoAsync(ds)).Atual.Numero==2,
+                "Android não envia com melonDS aberto");
+        }
+        finally { Motor.EmuladorAbertoExtra = null; }
+        Conferir((await motor.SincronizarAsync(ds)).Ok && (await origem.M.SincronizarAsync(ds)).Ok &&
+            Ler(pasta,jogo)=="DS no celular" && origem.M.CopiasLocais(ds).Any(), "Android → PC com backup");
+        Escrever(celular.Saves,"outro.dsv","formato incompatível");
+        Conferir(!(await motor.SincronizarAsync(ds)).Ok && (await motor.JogoAsync(ds)).Atual.Numero==3,
+            "Android não envia .dsv que entrou na pasta após o vínculo");
+        File.Delete(Path.Combine(celular.Saves,"outro.dsv"));
+        Escrever(celular.Saves,"Pokemon Emerald.srm","GBA do cartão");
+        Conferir((await motor.SincronizarAsync(ds)).Ok && (await motor.JogoAsync(ds)).Atual.Arquivos.Any(a=>a.Caminho=="Pokemon Emerald.srm"),
+            "Android aceita o .srm de GBA que o cartão R4 manda para o destino DS");
+        try
+        {
+            Motor.EmuladorAbertoExtra = _ => "me.magnum.melonds";
+            Conferir((await motor.SincronizarAsync(ds)).Ok && motor.FalhaDe(ds)==null,
+                "Android com melonDS aberto e jogo em dia não marca falha");
+        }
+        finally { Motor.EmuladorAbertoExtra = null; }
+        Conferir((await origem.M.SincronizarAsync(ds)).Ok && File.Exists(Path.Combine(pasta,"Pokemon Emerald.srm")), "PC recebe o .srm do celular");
+        Escrever(celular.Saves,jogo,"local");
+        Escrever(pasta,jogo,"remoto");
+        await origem.M.SincronizarAsync(ds);
+        await motor.CicloAutomaticoAsync();
+        Conferir(!(await motor.SincronizarAsync(ds)).Ok && (await motor.VerTodosAsync(true)).Single(j=>j.Id==ds).Situacao==Situacao.Conflito &&
+            Ler(celular.Saves,jogo)=="local" && Ler(pasta,jogo)=="remoto", "Conflito DS nos dois aparelhos espera escolha");
+        origem.M.Ambiente.VersaoApp = new Version(0,16,0);
+        await origem.M.AnunciarAparelhoAsync();
+        Conferir(await motor.BloqueioAsync(true)!=null && !(await motor.SincronizarAsync(ds,Escolha.FicarComNuvem)).Ok &&
+            Ler(celular.Saves,jogo)=="local", "Android desatualizado não troca o save");
+        var (pc, tel, nuvem) = Montar();
+        var amb = new Ambiente(Path.Combine(tel.Saves, "..", "android"), "android");
+        var m = new Motor(amb, new ProvedorPasta(nuvem));
+        var ra = new PonteRetroArch(amb, () => m);
+        var id = await ra.JogoId(m, "saves");
+        Escrever(pc.Saves, "jogo.srm", "save do PC");
+        await pc.M.LigarAsync(id, pc.Saves, ["com.retroarch"]);
+        Conferir((await pc.M.SincronizarAsync(id)).Ok, "Pacote do RetroArch não impede o PC de sincronizar");
+        await m.LigarAsync(id, tel.Saves, ["com.retroarch"]);
+        try
+        {
+            Motor.EmuladorAbertoExtra = l => l.Processos.Single();
+            var r = await m.SincronizarAsync(id);
+            Conferir(!r.Ok && r.Mensagem.Contains("com.retroarch") && Ler(tel.Saves,"jogo.srm")==null,
+                "Android espera o RetroArch fechar sem baixar");
+        }
+        finally { Motor.EmuladorAbertoExtra = null; }
+        Conferir((await m.SincronizarAsync(id)).Ok && Ler(tel.Saves,"jogo.srm")=="save do PC", "Sem gancho volta a baixar");
+    }
+
     /// <summary>[20] 0.8: RetroArch de mentira (Sincronização na nuvem por WebDAV) mandando saves direto para a nuvem.</summary>
     static async Task PonteRetroArchTeste()
     {
@@ -1815,7 +1906,7 @@ static class Program
         if (raiz == null) { Conferir(false, "Achar o código do GameModeSync"); return; }
         var chaves = new SortedSet<string>(StringComparer.Ordinal);
         var re = new System.Text.RegularExpressions.Regex(@"\bL\.[TF]\(\s*""((?:[^""\\]|\\.)*)""");
-        foreach (var pasta in new[] { "Core", "Ui", "App", "Linux" })
+        foreach (var pasta in new[] { "Core", "Ui", "App", "Linux", "Android" })
             foreach (var arq in Directory.GetFiles(Path.Combine(raiz.FullName, pasta), "*.cs"))
                 foreach (System.Text.RegularExpressions.Match m in re.Matches(File.ReadAllText(arq)))
                     chaves.Add(System.Text.RegularExpressions.Regex.Unescape(m.Groups[1].Value));

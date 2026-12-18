@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>30</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>GameModeSync.Celular</RootNamespace>
+    <ApplicationId>io.github.enzoleite78svg.gamemodesync</ApplicationId>
+    <ApplicationTitle>GameModeSync</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.15</ApplicationDisplayVersion>
+    <Version>0.15.0</Version>
+    <AndroidPackageFormats>apk</AndroidPackageFormats>
+    <AndroidManifest>AndroidManifest.xml</AndroidManifest>
+    <RuntimeIdentifiers>android-arm64;android-arm;android-x64</RuntimeIdentifiers>
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <PublishTrimmed>false</PublishTrimmed>
+    <DebugType>none</DebugType>
+    <HttpClientHandlerType>System.Net.Http.SocketsHttpHandler, System.Net.Http</HttpClientHandlerType>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GMS_KEYSTORE)' != ''">
+    <AndroidKeyStore>true</AndroidKeyStore>
+    <AndroidSigningKeyStore>$(GMS_KEYSTORE)</AndroidSigningKeyStore>
+    <AndroidSigningKeyAlias>gms</AndroidSigningKeyAlias>
+    <AndroidSigningStorePass>env:GMS_KEYSTORE_PASS</AndroidSigningStorePass>
+    <AndroidSigningKeyPass>env:GMS_KEYSTORE_PASS</AndroidSigningKeyPass>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/GameModeSync.Core.csproj" AdditionalProperties="DebugType=none;DebugSymbols=false" />
+    <EmbeddedResource Condition="Exists('$(LOCALAPPDATA)\gmhb\google-oauth.json')" Include="$(LOCALAPPDATA)\gmhb\google-oauth.json" LogicalName="oauth" Link="oauth" />
+  </ItemGroup>
+</Project>

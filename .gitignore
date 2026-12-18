@@ -17,7 +17,7 @@ dist/
 *.keystore
 *.jks
 google-oauth.json
-keystore-pass.txt
+*keystore-pass.txt
 api-token
 
 # Apps do 3DS e do Switch: o que a compilacao gera

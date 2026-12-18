@@ -72,6 +72,7 @@ namespace GameModeSync
                 if (!string.IsNullOrEmpty(p) && Directory.Exists(p) && !r.Programas.Contains(p, StringComparer.OrdinalIgnoreCase)) r.Programas.Add(p);
             try
             {
+                if (!OperatingSystem.IsWindows()) return r;
                 using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
                 var s = (k?.GetValue("SteamPath") as string)?.Replace('/', '\\');
                 if (!string.IsNullOrEmpty(s) && Directory.Exists(s)) r.Steam = s;

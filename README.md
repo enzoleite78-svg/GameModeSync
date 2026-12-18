@@ -6,7 +6,7 @@
 
 ### Os seus saves iguais em todos os aparelhos.
 
-**PC com Windows · Steam Deck · Nintendo 3DS · Nintendo Switch · RetroArch · cartão R4**
+**PC com Windows · Steam Deck · Android · Nintendo 3DS · Nintendo Switch · RetroArch · cartão R4**
 
 Guarda os saves dos seus jogos e emuladores **na sua própria conta do Google Drive**, mantém tudo igual entre os aparelhos e **nunca troca um save sem guardar o anterior**.
 
@@ -32,7 +32,7 @@ Guarda os saves dos seus jogos e emuladores **na sua própria conta do Google Dr
 Você joga no PC, continua no Steam Deck, passa pelo 3DS... e o save vai junto. Sem copiar arquivo na mão, sem pendrive, sem medo de perder progresso.
 
 - ☁️ **A nuvem é sua.** Os saves ficam no **seu** Google Drive, numa pasta só do GameModeSync (ou numa pasta qualquer: HD externo, Syncthing...). Nenhum servidor nosso no meio.
-- 🔄 **Automático.** Sincroniza sozinho de tempos em tempos e **na hora em que você fecha o emulador**. Quando outro aparelho manda um save novo, os outros ficam sabendo em segundos.
+- 🔄 **Automático no PC e no Deck.** Sincroniza sozinho de tempos em tempos e **na hora em que você fecha o emulador**. Quando outro aparelho manda um save novo, os outros ficam sabendo em segundos.
 - 🧠 **Esperto com conflitos.** Se você jogou em dois lugares, ele **pergunta** qual vale. Se cada lado mudou um arquivo diferente, junta os dois sozinho.
 - 🕰️ **Máquina do tempo.** Guarda as **10 últimas versões** de cada jogo na nuvem, mais as que você marcar "para sempre" (com notas, tipo *"antes do chefe final"*). Voltar é um clique.
 - 🛡️ **Cópia antes de trocar.** Antes de mexer num save, o app guarda o anterior no próprio aparelho.
@@ -40,7 +40,7 @@ Você joga no PC, continua no Steam Deck, passa pelo 3DS... e o save vai junto. 
 - ⚡ **Manda só o que mudou.** Saves grandes não sobem inteiros de novo.
 - 🎮 **Feito para jogar.** Plugin no menu "…" do Steam Deck, notificações no Windows, tema claro e escuro, três idiomas.
 
-## 0.14 beta em teste local
+## Emuladores na 0.14
 
 Na aba do aparelho, use **Jogar também no emulador**. Escolha ou cole a pasta e confirme em **Ligar**. Repita no PC e no Deck. Feche o emulador e desative outras sincronizações dessa pasta primeiro.
 
@@ -96,7 +96,8 @@ Em **Jogos**, confira primeiro os alertas. A comparação mostra as duas versõe
 | 🔴 **Nintendo Switch** | App **GameModeSync do Switch** pela rede de casa | O save vai **direto para a nuvem** ("Saves do Switch"). Para jogar, traz o mais novo e restaura pelo **JKSV** |
 | 🕹️ **RetroArch** (Switch, celular, Deck...) | A própria **"Sincronização na nuvem"** do RetroArch (WebDAV) apontando para o GameModeSync | Saves e states vão para a nuvem a cada sincronização do RetroArch |
 | 💾 **Cartão R4** (DS) | microSD no **leitor de cartão do PC** | Os saves vão sozinhos para a nuvem ao colocar o cartão. Na 0.14, escolha o destino e, se quiser, uma pasta separada para Pokémon. |
-| 📱 Android, RG35XXSP... | *em breve* | — |
+| 📱 **Android 11+** | [GameModeSync-Android.apk](https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/GameModeSync-Android.apk) · a partir da 0.15 | RetroArch e melonDS direto na nuvem |
+| RG35XXSP | *em breve* | — |
 
 ## 🔁 Como funciona
 
@@ -132,6 +133,28 @@ Regras que o app segue sempre, em todos os aparelhos:
 6. Um aparelho com versão mais velha do app **para de sincronizar** até atualizar, para não estragar nada.
 
 <p align="center"><img src="imagens/windows-detalhes.png" width="70%" alt="Detalhes de um jogo: versões, quem enviou, cópias" /></p>
+
+## Android (celular)
+
+Precisa do Android 11 ou mais novo. Atualize também o PC e o Deck para a mesma versão antes de usar a mesma nuvem: um aparelho com app antigo para de sincronizar.
+
+1. Baixe **GameModeSync-Android.apk** [direto daqui](https://github.com/enzoleite78-svg/GameModeSync/releases/latest/download/GameModeSync-Android.apk). Abra o arquivo. Se o Android pedir, permita **Instalar apps desconhecidos** só para o navegador ou gerenciador usado. Você pode retirar essa permissão após a instalação.
+2. Abra o GameModeSync, permita **Acesso a todos os arquivos** e volte. O app precisa ler e gravar as pastas escolhidas. O Android ainda bloqueia `Android/data`.
+3. **Acesso ao uso** é opcional. O app consulta os eventos locais para esperar o emulador sair de primeiro plano há pelo menos dois minutos. Isso é uma estimativa. Encerre o jogo pelo emulador. Sem a permissão, confirme que fechou os emuladores a cada sincronização manual. Se o Android disser **"Acesso negado ao app"** (configuração restrita), abra Configurações → Apps → GameModeSync, toque nos três pontinhos ⋮ → **Permitir configurações restritas** e tente de novo.
+4. Escolha uma pasta separada dos saves, WebDAV com HTTPS ou Google Drive quando disponível na compilação. Uma pasta só no celular não troca arquivos com outros aparelhos sozinha. Salve o nome do aparelho.
+5. **Antes de ligar**, faça uma cópia dos saves, feche os emuladores e desligue qualquer outra sincronização das mesmas pastas, inclusive a do RetroArch. Em **Emuladores**, confira cada caminho e toque em **Ligar**. O app compara os arquivos na hora. Se houver conflito, abra **Jogos** e compare os lados. **Guardar os dois** traz a nuvem e conserva o save local numa cópia separada.
+
+### RetroArch
+
+Em **Emuladores → RetroArch**, crie as pastas sugeridas. No RetroArch, vá a **Configurações → Diretório** e aponte **Arquivos de jogo salvo** para `/storage/emulated/0/RetroArch/saves` e **Estados de jogo** para `/storage/emulated/0/RetroArch/states`. Salve a configuração. Alterar o caminho não migra as partidas antigas. Confira a cópia antes de jogar e mantenha a mesma organização por core nos aparelhos.
+
+Em **Configurações → Salvamento**, ajuste o intervalo de gravação automática de SaveRAM para 10 segundos quando o core permitir. O Android pode encerrar o RetroArch antes da gravação. Ligue saves e states separadamente no GameModeSync. [Diretórios no RetroArch](https://docs.libretro.com/guides/change-directories/) · [SaveRAM](https://docs.libretro.com/library/piece/).
+
+### DS com melonDS
+
+Primeiro, escolha o destino de DS na aba **Cartão R4** do PC ou Deck. No melonDS, configure uma pasta pública exclusiva para saves `.sav`, por exemplo `/storage/emulated/0/melonDS`. Escolha essa mesma pasta em **Emuladores → melonDS**. Os nomes precisam coincidir. Se houver destino Pokémon separado, use outra pasta exclusiva para ele. O vínculo inclui a pasta inteira e não separa jogos misturados. Não coloque ROMs nela. DraStic e conversão de `.dsv` ficam para depois.
+
+Em **Configurações**, ligue o automático e permita notificações para ver os avisos. O intervalo mínimo é 15 minutos, com rede e sujeito à bateria e ao agendamento do Android. Para sincronizar já, use **Sincronizar tudo** ou adicione o bloco **Sincronizar saves** ao painel rápido. **Procurar atualização** abre o APK no navegador. A instalação é manual.
 
 ## ⬇ Instalar
 
@@ -213,6 +236,7 @@ Política completa: [PRIVACIDADE.md](PRIVACIDADE.md).
 | `Core/` | O motor (`net10.0`, sem tela): nuvem, comparação de três lados, versões, pontes do 3DS/Switch/RetroArch/R4, núcleo sem tela do Linux |
 | `Ui/` + `App/` | O app do Windows (WPF) |
 | `Linux/` | O app do Steam Deck/Linux (Avalonia) e o instalador do serviço |
+| `Android/` | Celular Android 11+ com .NET 10, telas nativas e o mesmo Core |
 | `Decky/` | O plugin do Decky Loader (React + Python) |
 | `Testes/` | Mais de 230 testes automáticos (`dotnet run -c Release`) |
 

@@ -57,7 +57,9 @@ namespace GameModeSync
             }
         }
 
-        /// <summary>Monta (ou remonta, depois de trocar de nuvem) o motor.</summary>
+        /// <summary>No Android, usa o Keystore também para WebDAV.</summary>
+        public ICofre CofreWebDav { get; init; }
+
         public void MontarMotor()
         {
             var e = Ambiente.Estado;
@@ -65,7 +67,7 @@ namespace GameModeSync
             try
             {
                 if (e.Provedor == "pasta" && !string.IsNullOrWhiteSpace(e.ProvedorPasta)) Motor = new Motor(Ambiente, new ProvedorPasta(e.ProvedorPasta));
-                else if (e.Provedor=="webdav") Motor=new Motor(Ambiente,ProvedorWebDav.Abrir(new CofreLinux(Ambiente.Pasta,true)));
+                else if (e.Provedor=="webdav") Motor=new Motor(Ambiente,ProvedorWebDav.Abrir(CofreWebDav ?? new CofreLinux(Ambiente.Pasta,true)));
                 else if (e.Provedor == "google")
                 {
                     if (Login == null) AvisoNuvem = L.T("Google Drive escolhido, mas esta cópia do GameModeSync foi compilada sem a chave do Google.");

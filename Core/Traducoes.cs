@@ -9,6 +9,35 @@ namespace GameModeSync
     {
         static Traducoes()
         {
+            A("Emulador", "Emulator", "Emulador");
+            A("Acesso a todos os arquivos", "All files access", "Acceso a todos los archivos");
+            A("Para ler e gravar saves, permita o acesso e volte ao app. As pastas Android/data continuam bloqueadas.", "Allow access to read and write saves, then return to the app. Android/data remains blocked.", "Permite el acceso para leer y escribir partidas y vuelve a la app. Android/data sigue bloqueada.");
+            A("Acesso ao uso", "Usage access", "Acceso de uso");
+            A("Opcional. Permite esperar o emulador fechar. Sem isso, só há sincronização manual. O uso fica no celular.", "Optional. Lets us wait for the emulator to close. Otherwise only manual sync is available. Usage stays on the phone.", "Opcional. Permite esperar al cierre del emulador. Sin él solo hay sincronización manual. El uso queda en el móvil.");
+            A("Continuar", "Continue", "Continuar");
+            A("Google Drive em breve", "Google Drive coming soon", "Google Drive próximamente");
+            A("Usar esta pasta", "Use this folder", "Usar esta carpeta");
+            A("Não misture a nuvem e os saves na mesma pasta.", "Keep cloud storage and saves in separate folders.", "Usa carpetas separadas para la nube y las partidas.");
+            A("Feche o RetroArch e o melonDS antes. Estão fechados?", "Close RetroArch and melonDS first. Are they closed?", "Cierra RetroArch y melonDS antes. ¿Están cerrados?");
+            A("Vincule suas pastas na aba Emuladores.", "Link your folders on the Emulators tab.", "Vincula tus carpetas en Emuladores.");
+            A("Na nuvem", "In the cloud", "En la nube");
+            A("Minutos (mínimo 15)", "Minutes (minimum 15)", "Minutos (mínimo 15)");
+            A("Copiar registro de erros", "Copy error log", "Copiar registro de errores");
+            A("Registro copiado", "Log copied", "Registro copiado");
+            A("Criar as pastas sugeridas", "Create suggested folders", "Crear las carpetas sugeridas");
+            A("Em Configurações → Diretório, escolha estas pastas para arquivos de jogo salvo e estados de jogo. Em Salvamento, ajuste a gravação automática de SaveRAM para 10 s.", "In Settings → Directory, choose these folders for save files and save states. In Saving, set the SaveRAM autosave interval to 10 s.", "En Ajustes → Directorio, elige estas carpetas para partidas y estados. En Guardado, ajusta el autoguardado de SaveRAM a 10 s.");
+            A("Escolha a pasta de destino na aba Cartão R4 do PC ou do Deck primeiro.", "First select a destination folder on the PC or Deck R4 card tab.", "Primero elige la carpeta de destino en la pestaña Tarjeta R4 del PC o Deck.");
+            A("DraStic em breve. Use o melonDS.", "DraStic coming soon. Use melonDS.", "DraStic próximamente. Usa melonDS.");
+            A("Escolha uma pasta exclusiva de saves .sav, separada das ROMs e dos arquivos .dsv.", "Choose a dedicated .sav folder, separate from ROMs and .dsv files.", "Elige una carpeta exclusiva de partidas .sav, separada de las ROM y los archivos .dsv.");
+            A("Use pastas separadas para DS e Pokémon. O app sincroniza a pasta inteira.", "Use separate DS and Pokémon folders. The app syncs the entire folder.", "Usa carpetas separadas para DS y Pokémon. La app sincroniza toda la carpeta.");
+            A("{0} em dia · {1} para conferir", "{0} up to date · {1} to review", "{0} al día · {1} por revisar");
+            A("Sincronizar saves", "Sync saves", "Sincronizar partidas");
+            A("Save enviado ✓", "Save uploaded ✓", "Partida enviada ✓");
+            A("Save novo baixado", "New save downloaded", "Partida nueva descargada");
+            A("Conflito em {0}. Abra para escolher.", "Conflict in {0}. Open to choose.", "Conflicto en {0}. Abre para elegir.");
+            A("Esperando o emulador fechar", "Waiting for the emulator to close", "Esperando a que se cierre el emulador");
+            A("A sincronização foi interrompida. Confira os saves e as cópias antes de continuar.", "Sync was interrupted. Check your saves and backups before continuing.", "Se interrumpió la sincronización. Revisa las partidas y copias antes de continuar.");
+            A("Não foi possível agendar a sincronização.", "Could not schedule sync.", "No se pudo programar la sincronización.");
             A("Atualizando…", "Updating…", "Actualizando…");
             A("Ativar na rede de casa", "Enable on the home network", "Activar en la red doméstica");
             A("Uma conexão para 3DS, Switch, RetroArch e Fulldex.", "One connection for 3DS, Switch, RetroArch and Fulldex.", "Una conexión para 3DS, Switch, RetroArch y Fulldex.");
