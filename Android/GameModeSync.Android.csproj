@@ -6,9 +6,9 @@
     <RootNamespace>GameModeSync.Celular</RootNamespace>
     <ApplicationId>io.github.enzoleite78svg.gamemodesync</ApplicationId>
     <ApplicationTitle>GameModeSync</ApplicationTitle>
-    <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>0.15</ApplicationDisplayVersion>
-    <Version>0.15.0</Version>
+    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>0.15.1</ApplicationDisplayVersion>
+    <Version>0.15.1</Version>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
     <AndroidManifest>AndroidManifest.xml</AndroidManifest>
     <RuntimeIdentifiers>android-arm64;android-arm;android-x64</RuntimeIdentifiers>

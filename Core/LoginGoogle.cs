@@ -8,6 +8,7 @@
 // ======================================================================================================
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -146,7 +147,15 @@ namespace GameModeSync
                 ["grant_type"] = "authorization_code", ["redirect_uri"] = volta,
             };
             if (!string.IsNullOrEmpty(_chave.ClientSecret)) campos["client_secret"] = _chave.ClientSecret;
-            using var resp = await _http.PostAsync(UrlToken, new FormUrlEncodedContent(campos), ct);
+            // No Android 15+ o app fica sem internet enquanto o navegador está na frente: tenta de novo até a pessoa
+            // voltar ao app (o código do Google vale alguns minutos).
+            HttpResponseMessage resp = null;
+            for (var ate = DateTime.UtcNow.AddMinutes(3); ; await Task.Delay(TimeSpan.FromSeconds(2), ct))
+            {
+                try { resp = await _http.PostAsync(UrlToken, new FormUrlEncodedContent(campos), ct); break; }
+                catch (HttpRequestException) when (DateTime.UtcNow < ate) { }
+            }
+            using var _resp = resp;
             var corpo = await resp.Content.ReadAsStringAsync(ct);
             if (!resp.IsSuccessStatusCode) return L.F("O Google recusou o login ({0}).", (int)resp.StatusCode + " " + ErroGoogle(corpo));
             using var d = JsonDocument.Parse(corpo);
@@ -223,7 +232,8 @@ namespace GameModeSync
                        "<h1>GameModeSync</h1><p style=\"font-size:18px\">" + WebUtility.HtmlEncode(texto) + "</p></body></html>";
             var corpo = Encoding.UTF8.GetBytes(html);
             var cab = Encoding.ASCII.GetBytes($"HTTP/1.1 {codigo} OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {corpo.Length}\r\nConnection: close\r\n\r\n");
-            await s.WriteAsync(cab); await s.WriteAsync(corpo); await s.FlushAsync();
+            // O navegador pode já ter fechado a conexão (aba fechada, pré-carregamento): a resposta é só cortesia.
+            try { await s.WriteAsync(cab); await s.WriteAsync(corpo); await s.FlushAsync(); } catch (IOException) { }
         }
 
         static Dictionary<string, string> Query(string q)
