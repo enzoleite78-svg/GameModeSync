@@ -286,8 +286,8 @@ namespace GameModeSync.Linux
             AtualizarTopo();
         }
 
-        static string[] NomesAbas() => new[] { L.T("Jogos"), L.T("Aparelhos"), L.T("Atividade"), L.T("Configurações"), "3DS", "Switch", L.T("Cartão R4"), "RetroArch" };
-        const int AbaConfiguracoes = 3, Aba3ds = 4, AbaSwitch = 5, AbaR4 = 6, AbaRetroArch = 7;
+        static string[] NomesAbas() => new[] { L.T("Jogos"), L.T("Aparelhos"), L.T("Atividade"), "3DS", "Switch", L.T("Cartão R4"), "RetroArch", L.T("Configurações") };
+        const int Aba3ds = 3, AbaSwitch = 4, AbaR4 = 5, AbaRetroArch = 6, AbaConfiguracoes = 7;
 
         static Control Rolagem(Control c) => new ScrollViewer { Content = new Border { Padding = new Thickness(18, 8), Child = c } };
 

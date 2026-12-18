@@ -9,7 +9,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>GameModeSync.Ui</RootNamespace>
     <AssemblyName>GameModeSync.Ui</AssemblyName>
-    <Version>0.14.1</Version>
+    <Version>0.14.2</Version>
   </PropertyGroup>
 
   <ItemGroup>

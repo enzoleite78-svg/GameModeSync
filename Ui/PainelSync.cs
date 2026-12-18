@@ -148,8 +148,8 @@ namespace GameModeSync.Ui
         {
             _aba = a;
             _abas.Children.Clear();
-            foreach (var (aba, nome) in new[] { (Aba.Jogos, L.T("Jogos")), (Aba.Aparelhos, L.T("Aparelhos")), (Aba.Atividade, L.T("Atividade")), (Aba.Configuracoes, L.T("Configurações")),
-                (Aba.Tres3ds, "3DS"), (Aba.Switch, "Switch"), (Aba.R4, L.T("Cartão R4")), (Aba.RetroArch, "RetroArch") })
+            foreach (var (aba, nome) in new[] { (Aba.Jogos, L.T("Jogos")), (Aba.Aparelhos, L.T("Aparelhos")), (Aba.Atividade, L.T("Atividade")),
+                (Aba.Tres3ds, "3DS"), (Aba.Switch, "Switch"), (Aba.R4, L.T("Cartão R4")), (Aba.RetroArch, "RetroArch"), (Aba.Configuracoes, L.T("Configurações")) })
                 _abas.Children.Add(Estilo.Aba(nome, aba == a, () => AbrirAba(aba)));
             DesgrudarAntigos();
             _conteudo.Child = a switch
