@@ -26,7 +26,12 @@ def _pedir(metodo, rota):
     dados = b"" if metodo == "POST" else None
     req = urllib.request.Request("http://127.0.0.1:%d%s" % (PORTA, rota), data=dados, method=metodo,
                                  headers={"X-GMH-Token": _token()})
-    with urllib.request.urlopen(req, timeout=900) as r:
+    timeout = 900
+    if rota == "/api/estado":
+        timeout = 10
+    elif rota == "/api/estado?forcar=1":
+        timeout = 65  # O serviço pode aguardar até 60 s no pedido manual.
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
@@ -59,8 +64,8 @@ class Plugin:
     async def reconexao(self):
         return await _chamar("GET", "/api/reconexao")
 
-    async def estado(self):
-        return await _chamar("GET", "/api/estado")
+    async def estado(self, forcar=False):
+        return await _chamar("GET", "/api/estado?forcar=1" if forcar else "/api/estado")
 
     async def sincronizar(self, jogo=""):
         return await _chamar("POST", "/api/sincronizar" + ("?id=" + _id(jogo) if jogo else ""))

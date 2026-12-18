@@ -48,7 +48,37 @@ namespace GameModeSync
             caminho ?? "", @"\.(?:state(?:\d+|\.auto)?|ss\d+|st\d+|mln|savestate|zs[0-9t]|sgm|ds\d+|p2s|ppst|bst)$",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-        public static Retrato Olhar(string pasta,bool ignorarStates=false,string mapa=null)
+        record Resumo(long Tamanho, long Data, (string sha, bool branco) Valor);
+        static readonly System.Collections.Generic.Dictionary<string, Resumo> _resumos = new();
+
+        static (string, bool) HashParaLista(FileInfo arquivo, bool semCache)
+        {
+            var caminho = arquivo.FullName;
+            var data = arquivo.LastWriteTimeUtc;
+            var tamanho = arquivo.Length;
+            // Em FAT a mesma data pode representar duas gravações recentes.
+            if (semCache || data >= DateTime.UtcNow.AddSeconds(-3))
+            {
+                lock (_resumos) _resumos.Remove(caminho);
+                return Hash(caminho);
+            }
+            lock (_resumos)
+                if (_resumos.TryGetValue(caminho, out var r) && r.Tamanho == tamanho && r.Data == data.Ticks)
+                    return r.Valor;
+
+            var valor = Hash(caminho);
+            var depois = new FileInfo(caminho);
+            if (depois.Length == tamanho && depois.LastWriteTimeUtc == data)
+                lock (_resumos)
+                {
+                    if (_resumos.Count >= 20_000) _resumos.Clear();
+                    _resumos[caminho] = new(tamanho, data.Ticks, valor);
+                }
+            return valor;
+        }
+
+        // Por padrão toda conferência, inclusive de pontes e perfis, relê o conteúdo.
+        public static Retrato Olhar(string pasta,bool ignorarStates=false,string mapa=null, bool semCache = true)
         {
             try
             {
@@ -65,7 +95,7 @@ namespace GameModeSync
                     if (filtro.ParaNuvem(rel)==null || Ignorado(rel) || (ignorarStates && EhState(rel))) continue;
                     if (lista.Count >= MaxArquivos) return new Retrato { Pasta = pasta, Erro = L.F("A pasta tem mais de {0} arquivos: não parece uma pasta de saves.", MaxArquivos) };
                     var fi = new FileInfo(arq);
-                    var (sha, branco) = Hash(arq);
+                    var (sha, branco) = HashParaLista(fi, semCache);
                     if (SavePokemon.Candidato(fi.Length))
                     {
                         var resumo = SavePokemon.Arquivo(arq,out var ruim);

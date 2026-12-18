@@ -7,12 +7,12 @@
 // ======================================================================================================
 import { ButtonItem, ConfirmModal, Field, PanelSection, PanelSectionRow, showModal, staticClasses } from "@decky/ui";
 import { callable, definePlugin, toaster } from "@decky/api";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FaSync } from "react-icons/fa";
 
 const perfil = callable<[string,string], Resposta>("perfil");
-type Jogo = { perfis?: {id:string;nome:string}[]; id: string; nome: string; situacao: string; cor: string; texto: string; detalhe?: string; ultimo?: string };
-type Estado = { baixarAoAbrir?: boolean; ok: boolean; erro?: string; versao?: string; aparelho?: string; nuvem?: string; automatico?: boolean; rodando?: boolean; proximo?: number; jogos?: Jogo[] };
+type Jogo = { ocupado?: boolean; perfis?: {id:string;nome:string}[]; id: string; nome: string; situacao: string; cor: string; texto: string; detalhe?: string; ultimo?: string };
+type Estado = { atualizadoHa?: number; atualizando?: boolean; baixarAoAbrir?: boolean; ok: boolean; erro?: string; versao?: string; aparelho?: string; nuvem?: string; automatico?: boolean; rodando?: boolean; proximo?: number; jogos?: Jogo[] };
 type Resposta = { ok: boolean; mensagem?: string; erro?: string };
 
 type Versao = { numero: number; data: string; aparelho: string; paraSempre: boolean };
@@ -22,7 +22,7 @@ let aberto: { appid: string; ids: string[]; nome: string } | undefined;
 const abrindo = callable<[string,string,string], { ok: boolean; jogos?: string[]; baixados?: string[]; avisos?: string[] }>("abrindo");
 const configurar = callable<[boolean], Resposta>("baixar_ao_abrir");
 const reconexao = callable<[], { quando?: number; enviados?: number }>("reconexao");
-const lerEstado = callable<[], Estado>("estado");
+const lerEstado = callable<[boolean], Estado>("estado");
 const sincronizar = callable<[string], Resposta>("sincronizar");
 const pendentes = callable<[string], Resposta>("pendentes");
 const enviar = callable<[string], Resposta>("enviar");
@@ -31,7 +31,7 @@ const baixar = callable<[string], Resposta>("baixar");
 // textos do plugin (os do estado de cada jogo já vêm traduzidos pelo app)
 const idioma = (navigator.language || "pt").slice(0, 2);
 const TXT: Record<string, Record<string, string>> = {
-  pt: { trocar: "Trocar save",
+  pt: { atualizar: "Atualizar agora", carregando: "Atualizando…", idade: "Atualizado há {s} s", trocar: "Trocar save",
     reconectou: "save(s) enviado(s) depois que a internet voltou",
     agora: "Jogando agora", este: "Sincronizar este jogo", antigas: "Versões anteriores", vazio: "Sem versões anteriores", confirmar: "O save de agora vira cópia de segurança. Continuar?",
     abrir: "Baixar ao abrir o jogo", recebido: "Save novo baixado",
@@ -45,7 +45,7 @@ const TXT: Record<string, Record<string, string>> = {
     confNuvem: "O save da NUVEM vem para este Deck. O do Deck fica guardado numa cópia antes.",
     continuar: "Continuar", cancelar: "Cancelar", feito: "Pronto", problema: "Não deu certo",
   },
-  en: { trocar: "Switch save",
+  en: { atualizar: "Refresh now", carregando: "Updating…", idade: "Updated {s}s ago", trocar: "Switch save",
     reconectou: "save(s) uploaded after reconnecting",
     agora: "Now playing", este: "Sync this game", antigas: "Previous versions", vazio: "No previous versions", confirmar: "Your current save will be backed up. Continue?",
     abrir: "Download on launch", recebido: "New save downloaded",
@@ -59,7 +59,7 @@ const TXT: Record<string, Record<string, string>> = {
     confNuvem: "The CLOUD save comes to this Deck. The Deck's save is copied first.",
     continuar: "Continue", cancelar: "Cancel", feito: "Done", problema: "It didn't work",
   },
-  es: { trocar: "Cambiar partida",
+  es: { atualizar: "Actualizar ahora", carregando: "Actualizando…", idade: "Actualizado hace {s} s", trocar: "Cambiar partida",
     reconectou: "partida(s) enviada(s) al volver internet",
     agora: "Jugando ahora", este: "Sincronizar este juego", antigas: "Versiones anteriores", vazio: "Sin versiones anteriores", confirmar: "Se guardará una copia de la partida actual. ¿Continuar?",
     abrir: "Descargar al abrir el juego", recebido: "Partida nueva descargada",
@@ -86,13 +86,47 @@ function perguntar(titulo: string, texto: string, sim: () => void) {
   showModal(<ConfirmModal strTitle={titulo} strDescription={texto} strOKButtonText={t("continuar")} strCancelButtonText={t("cancelar")} onOK={sim} />);
 }
 
+function ultimoEstado(): Estado | null {
+  try {
+    const salvo = JSON.parse(localStorage.getItem("gms-estado") ?? "null");
+    if (salvo?.ok && Array.isArray(salvo.jogos)) return { ...salvo, atualizando: true };
+  } catch { /* O painel também funciona sem armazenamento. */ }
+  return null;
+}
+
 function Conteudo() {
-  const [estado, setEstado] = useState<Estado | null>(null);
+  const [estado, setEstado] = useState<Estado | null>(ultimoEstado);
+  const [manual, setManual] = useState(false);
+  const pedido = useRef(0);
+  const consultando = useRef(false);
   const [lista, setLista] = useState<{ id: string; itens: Versao[] }>();
   const [ocupado, setOcupado] = useState(false);
 
-  const atualizar = async () => { try { setEstado(await lerEstado()); } catch { setEstado({ ok: false, erro: "desligado" }); } };
-  useEffect(() => { atualizar(); const i = setInterval(atualizar, 5000); return () => clearInterval(i); }, []);
+  const atualizar = async (forcar = false) => {
+    const vez = ++pedido.current;
+    consultando.current = true;
+    setManual(forcar);
+    try {
+      const novo = await lerEstado(forcar);
+      if (vez !== pedido.current) return;
+      setEstado(novo);
+      if (novo.ok && !novo.atualizando && novo.jogos && !novo.jogos.some(j => j.situacao === "EsperandoInternet" || j.ocupado)) {
+        // Guardar só o que a lista exibe, sem conta da nuvem, avisos ou caminhos.
+        const jogos = novo.jogos.map(({ id, nome, situacao, cor, texto, ultimo }) =>
+          ({ id, nome, situacao, cor, texto, ultimo }));
+        try { localStorage.setItem("gms-estado", JSON.stringify({ ok: true, jogos })); } catch { /* Sem espaço. */ }
+      }
+    } catch {
+      if (vez === pedido.current) setEstado({ ok: false, erro: "desligado" });
+    } finally {
+      if (vez === pedido.current) { consultando.current = false; setManual(false); }
+    }
+  };
+  useEffect(() => {
+    atualizar();
+    const i = setInterval(() => { if (!consultando.current) atualizar(); }, 5000);
+    return () => { clearInterval(i); pedido.current++; };
+  }, []);
 
   const fazer = async (f: () => Promise<Resposta>) => {
     setOcupado(true);
@@ -114,6 +148,12 @@ function Conteudo() {
           <PanelSectionRow><ButtonItem layout="below" disabled={ocupado} onClick={() => fazer(() => sincronizar(j.id))}>{t("este")}</ButtonItem></PanelSectionRow>
         </PanelSection>)}
       <PanelSection title="GameModeSync">
+        <PanelSectionRow>
+          <ButtonItem layout="below" disabled={ocupado || manual} onClick={() => atualizar(true)}
+            description={manual || !estado || estado.atualizando ? t("carregando") : t("idade").replace("{s}", String(estado.atualizadoHa ?? 0))}>
+            ⟳ {t("atualizar")}
+          </ButtonItem>
+        </PanelSectionRow>
         <PanelSectionRow><Field label={estado?.aparelho ?? "…"} description={estado?.nuvem ?? ""} /></PanelSectionRow>
         <PanelSectionRow><ButtonItem layout="below" disabled={ocupado || estado?.baixarAoAbrir === undefined} onClick={() => fazer(() => configurar(!estado?.baixarAoAbrir))}>{estado?.baixarAoAbrir ? "✓ " : "○ "}{t("abrir")}</ButtonItem></PanelSectionRow>
         <PanelSectionRow><Field label={t("automatico")} description={auto} /></PanelSectionRow>

@@ -35,7 +35,7 @@ public sealed partial class Motor
         var erro=ValidarNome(await PerfisAsync(id),nome,id);
         if (erro!=null) return erro;
         n.Perfil=nome;
-        await Provedor.GravarAsync(CJogo(id),Json.Bytes(n),et);
+        await GravarJogoAsync(CJogo(id),Json.Bytes(n),et);
         return null;
     }
 
@@ -63,7 +63,7 @@ public sealed partial class Motor
             var resultado=await EnviarAsync(copia,novo,"",false,default,"perfil");
             if (!resultado.Ok) return (null,resultado.Mensagem);
         }
-        else await Provedor.GravarAsync(CJogo(novo.Id),Json.Bytes(novo),"");
+        else await GravarJogoAsync(CJogo(novo.Id),Json.Bytes(novo),"");
         return (novo.Id,null);
     }
 

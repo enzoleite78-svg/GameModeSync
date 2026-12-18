@@ -82,7 +82,7 @@ public sealed partial class Motor
             throw new IOException(L.T("Outro aparelho está mexendo neste jogo agora. Tente de novo."));
         var candidatos = Pacotes(n.Anteriores.Where(v => !v.ParaSempre && previa.Remover.Contains(v.Numero)));
         if (n.Anteriores.RemoveAll(v => !v.ParaSempre && previa.Remover.Contains(v.Numero)) == 0) return;
-        await Provedor.GravarAsync(CJogo(n.Id),Json.Bytes(n),et);
+        await GravarJogoAsync(CJogo(n.Id),Json.Bytes(n),et);
         cacheEspaco = default;
         await LimparPacotesAsync(n,candidatos);
         Reg.Info(L.F("Versões antigas removidas de {0}.",n.Nome));

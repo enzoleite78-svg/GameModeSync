@@ -1598,7 +1598,7 @@ namespace GameModeSync.Ui
                 var bloq = await Motor.BloqueioAsync(true);
                 MostrarFaixaVersao();
                 List<EstadoJogo> jogos;
-                try { jogos = await Motor.VerTodosAsync(); }
+                try { jogos = await Motor.VerTodosAsync(semCache: true); }
                 catch (Exception ex) { linhas.Add(("GameModeSync", IErro, Estilo.Vermelho, L.F("Não consegui ler a nuvem: {0}", ex.Message))); problemas++; jogos = new(); }
                 foreach (var j in jogos.OrderBy(x => x.Local == null).ThenBy(x => x.Nome, StringComparer.CurrentCultureIgnoreCase))
                 {
@@ -2021,7 +2021,7 @@ namespace GameModeSync.Ui
             async Task Recarregar()
             {
                 EstadoJogo j = null;
-                try { j = (await Motor.VerTodosAsync()).FirstOrDefault(x => x.Id == id); } catch (Exception ex) { Estilo.Avisar(w, inicial.Nome, L.F("Não consegui ler a nuvem: {0}", ex.Message), true); }
+                try { j = (await Motor.VerTodosAsync(semCache: true)).FirstOrDefault(x => x.Id == id); } catch (Exception ex) { Estilo.Avisar(w, inicial.Nome, L.F("Não consegui ler a nuvem: {0}", ex.Message), true); }
                 await MontarDetalhes(j ?? inicial);
                 _ = Atualizar();
             }
@@ -2171,7 +2171,7 @@ namespace GameModeSync.Ui
             {
                 if (!Estilo.Perguntar(w, a.Nome, L.F("\"{0}\" já está na nuvem (veio de outro aparelho). Ligar a esta pasta?\n{1}\n\nSe o save daqui for diferente do da nuvem, eu pergunto qual fica (nada é apagado).", a.Nome, a.Pasta))) return;
                 erro = await Motor.LigarAsync(naNuvem.Id, a.Pasta, a.Processos);
-                if (erro == null) { adicionados.Add(a.Pasta); mostrar(); var est = (await Motor.VerTodosAsync()).FirstOrDefault(x => x.Id == naNuvem.Id); if (est?.Situacao is Situacao.Baixar or Situacao.Enviar) await Sincronizar(naNuvem.Id, a.Nome, Escolha.Auto); }
+                if (erro == null) { adicionados.Add(a.Pasta); mostrar(); var est = (await Motor.VerTodosAsync(semCache: true)).FirstOrDefault(x => x.Id == naNuvem.Id); if (est?.Situacao is Situacao.Baixar or Situacao.Enviar) await Sincronizar(naNuvem.Id, a.Nome, Escolha.Auto); }
             }
             else
             {
@@ -2286,7 +2286,7 @@ namespace GameModeSync.Ui
                 var erro = await Motor.LigarAsync(j.Id, pasta());
                 if (erro != null) { ligar.IsEnabled = true; Estilo.Avisar(w, j.Nome, erro, true); return; }
                 w.Close();
-                var est = (await Motor.VerTodosAsync()).FirstOrDefault(x => x.Id == j.Id);
+                var est = (await Motor.VerTodosAsync(semCache: true)).FirstOrDefault(x => x.Id == j.Id);
                 if (est?.Situacao is Situacao.Baixar or Situacao.Enviar) await Sincronizar(j.Id, j.Nome, Escolha.Auto);
                 else await Atualizar();
             }, true);
@@ -2492,7 +2492,7 @@ namespace GameModeSync.Ui
                 try
                 {
                     EscolherNuvem();
-                    var jogo=Motor == null ? null : (await Motor.VerTodosAsync()).FirstOrDefault(x=>x.Nuvem?.Nome=="A · Platinum");
+                    var jogo=Motor == null ? null : (await Motor.VerTodosAsync(semCache: true)).FirstOrDefault(x=>x.Nuvem?.Nome=="A · Platinum");
                     if (jogo!=null) { await MenuPerfis(jogo); Opcoes(jogo); Versoes(jogo); }
                 }
                 finally { _fotoDialogo=null; }

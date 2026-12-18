@@ -9,6 +9,7 @@ namespace GameModeSync
     {
         static Traducoes()
         {
+            A("Atualizando…", "Updating…", "Actualizando…");
             A("Ativar na rede de casa", "Enable on the home network", "Activar en la red doméstica");
             A("Uma conexão para 3DS, Switch, RetroArch e Fulldex.", "One connection for 3DS, Switch, RetroArch and Fulldex.", "Una conexión para 3DS, Switch, RetroArch y Fulldex.");
             A("O cartão só recebe dados quando você escolhe trazer um save de volta.", "The card is only written to when you choose to bring a save back.", "Solo se escribe en la tarjeta cuando decides traer una partida de vuelta.");

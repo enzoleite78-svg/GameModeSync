@@ -45,7 +45,7 @@ namespace GameModeSync
         /// <summary>Algo mudou (jogos, automático...): a tela atualiza.</summary>
         public event Action Mudou;
 
-        public Nucleo(Ambiente amb, Func<ChaveGoogle> chave, ICofre cofre) { Ambiente = amb; _chave = chave; _cofre = cofre; }
+        public Nucleo(Ambiente amb, Func<ChaveGoogle> chave, ICofre cofre) { Ambiente = amb; _chave = chave; _cofre = cofre; Mudou += InvalidarPainel; }
 
         public LoginGoogle Login
         {
@@ -279,7 +279,7 @@ namespace GameModeSync
         public async Task<(int ok, int problemas)> SincronizarTodos(Func<EstadoJogo, bool> filtro = null)
         {
             if (Motor == null) return (0, 0);
-            var jogos = await Motor.VerTodosAsync();
+            var jogos = await Motor.VerTodosAsync(semCache: true);
             int ok = 0, ruim = 0;
             foreach (var j in jogos.Where(j => j.Local != null && (filtro?.Invoke(j) ?? true)))
             {
@@ -291,9 +291,10 @@ namespace GameModeSync
 
         // ---------------- o "selo" de cada jogo (mesmos textos da tela do Windows) ----------------
         /// <summary>(cor: verde, azul, amarelo, vermelho, cinza; texto)</summary>
-        public (string cor, string texto) Selo(EstadoJogo j)
+        public (string cor, string texto) Selo(EstadoJogo j) => Ocupado(j.Id) ? ("azul", L.T("Sincronizando…")) : SeloBase(j);
+
+        (string cor, string texto) SeloBase(EstadoJogo j)
         {
-            if (Ocupado(j.Id)) return ("azul", L.T("Sincronizando…"));
             if (Motor?.Bloqueio != null && j.Local != null && j.Situacao is Situacao.Enviar or Situacao.Baixar or Situacao.Conflito or Situacao.Juntar)
                 return ("vermelho", L.T("App desatualizado"));
             var falhou = Motor?.FalhaDe(j.Id);
@@ -390,6 +391,19 @@ namespace GameModeSync
 
         public async Task<Servidor.Resposta> RotasApi(Servidor.Pedido p)
         {
+            try { return await ResponderApi(p); }
+            finally
+            {
+                if (p.Caminho is "/api/sincronizar" or "/api/enviar" or "/api/baixar" or "/api/voltar" or "/api/perfil" or "/api/pendentes")
+                {
+                    InvalidarPainel();
+                    _ = ConsultarPainel(false);
+                }
+            }
+        }
+
+        async Task<Servidor.Resposta> ResponderApi(Servidor.Pedido p)
+        {
             switch (p.Caminho)
             {
                 case "/api/abrindo" when p.Metodo == "POST": return await Abrindo(p);
@@ -406,29 +420,7 @@ namespace GameModeSync
                 }
                 case "/api/reconexao":
                     return Servidor.Json(new { ok=true, quando=Motor?.UltimaReconexao ?? 0, enviados=Motor?.EnviadosAoReconectar ?? 0 });
-                case "/api/estado":
-                {
-                    var jogos = Motor == null ? new List<EstadoJogo>() : await Motor.VerTodosAsync();
-                    return Servidor.Json(new
-                    {
-                        ok = true, versao = Versao, aparelho = Ambiente.Estado.NomeAparelho, nuvem = Motor?.Provedor.Nome ?? AvisoNuvem ?? L.T("Nuvem: ainda não escolhida."),
-                        baixarAoAbrir = Ambiente.Estado.BaixarAoAbrir, avisos = _avisos.Values.ToArray(),
-                        automatico = Ambiente.Estado.AutomaticoLigado, rodando = CicloRodando,
-                        proximo = Math.Max(0, (int)(ProximoCiclo - DateTime.Now).TotalSeconds),
-                        jogos = jogos.Where(j => j.Local != null).OrderBy(j => j.Nome, StringComparer.CurrentCultureIgnoreCase).Select(j =>
-                        {
-                            var (cor, texto) = Selo(j);
-                            if (_avisos.TryGetValue(j.Id,out var aviso) && j.Situacao == Situacao.Baixar) { texto = aviso; cor = "amarelo"; }
-                            var v = j.Nuvem?.Atual;
-                            return new
-                            {
-                                perfis = j.Perfis.Where(x=>x.Id!=j.Id).Select(x=>new {id=x.Id,nome=GameModeSync.Motor.Rotulo(x)}),
-                                id = j.Id, nome = j.Nome, situacao = j.Situacao.ToString(), cor, texto, detalhe = j.Detalhe,
-                                ultimo = v == null ? null : L.F("Versão {0} · {1} · {2}", v.Numero, v.NomeAparelho, L.Ha(v.QuandoUtc)),
-                            };
-                        }).ToList(),
-                    });
-                }
+                case "/api/estado": return await EstadoPainelAsync(p.Q("forcar") == "1");
                 case "/api/perfil" when p.Metodo == "POST":
                 {
                     if (Motor == null || Ambiente.Jogo(p.Q("id"))==null) return Servidor.Erro("id");

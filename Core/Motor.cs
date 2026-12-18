@@ -108,17 +108,54 @@ namespace GameModeSync
             return (j, l.Etiqueta);
         }
 
-        public async Task<List<JogoNuvem>> JogosDaNuvemAsync()
+        readonly SemaphoreSlim _leituraJogos = new(1, 1);
+        long _revisao;
+        internal long Revisao => Interlocked.Read(ref _revisao);
+        void InvalidarJogos() => Interlocked.Increment(ref _revisao);
+        record ListaNuvem(long Revisao, long Inicio, byte[] Bilhete, byte[] Jogos);
+        ListaNuvem _lista;
+
+        async Task GravarJogoAsync(string caminho, byte[] dados, string etiqueta, CancellationToken ct = default)
         {
-            var r = new List<JogoNuvem>();
-            foreach (var id in await Provedor.ListarAsync("jogos"))
+            try { await Provedor.GravarAsync(caminho, dados, etiqueta, ct); }
+            finally { InvalidarJogos(); }
+        }
+
+        // Só a consulta visual pode reaproveitar a lista. Cada leitor recebe objetos próprios.
+        public async Task<List<JogoNuvem>> JogosDaNuvemAsync(bool semCache = true)
+        {
+            await _leituraJogos.WaitAsync();
+            try
             {
-                try { var (j, _) = await LerJogoAsync(id); if (j != null) r.Add(j); }
-                catch (Exception ex) when (RedeFalhou(ex)) { throw; }
-                catch (Exception ex) { Reg.Erro(L.F("Não consegui ler o jogo {0} da nuvem ({1})", id, ex.Message)); }
+                var inicio = Stopwatch.GetTimestamp();
+                var revisao = Revisao;
+                byte[] sinal = null;
+                if (!semCache)
+                {
+                    // Não consumir _bilheteVisto do automático.
+                    sinal = (await Provedor.LerAsync(Bilhete))?.Dados ?? Array.Empty<byte>();
+                    if (_lista is { } c && c.Revisao == Revisao && Stopwatch.GetElapsedTime(c.Inicio) < TimeSpan.FromMinutes(2)
+                        && sinal.SequenceEqual(c.Bilhete)) return Json.Ler<List<JogoNuvem>>(c.Jogos);
+                }
+                else _lista = null;
+
+                var jogos = new List<JogoNuvem>();
+                var ids = await Provedor.ListarAsync("jogos");
+                await Parallel.ForEachAsync(ids, new ParallelOptions { MaxDegreeOfParallelism = 6 }, async (id, ct) =>
+                {
+                    try
+                    {
+                        var (j, _) = await LerJogoAsync(id);
+                        if (j != null) lock (jogos) jogos.Add(j);
+                    }
+                    catch (Exception ex) when (RedeFalhou(ex)) { throw; }
+                    catch (Exception ex) { Reg.Erro(L.F("Não consegui ler o jogo {0} da nuvem ({1})", id, ex.Message)); }
+                });
+                jogos = jogos.OrderBy(j => j.Nome, StringComparer.CurrentCultureIgnoreCase).ThenBy(j => j.Id).ToList();
+                if (!semCache && revisao == Revisao) _lista = new(revisao, inicio, sinal, Json.Bytes(jogos));
+                return jogos;
             }
-            r.Sort((a, b) => string.Compare(a.Nome, b.Nome, StringComparison.CurrentCultureIgnoreCase));
-            return r;
+            finally { _leituraJogos.Release(); }
         }
 
         /// <summary>As pastas deste jogo nos outros aparelhos (só para mostrar).</summary>
@@ -133,11 +170,11 @@ namespace GameModeSync
         }
 
         /// <summary>Todos os jogos da nuvem, com a situação neste aparelho. Só lê: não muda nada.</summary>
-        public async Task<List<EstadoJogo>> VerTodosAsync()
+        public async Task<List<EstadoJogo>> VerTodosAsync(bool semCache = false)
         {
             if (SemRede) return Ambiente.Estado.Jogos.ToArray().Select(Pendente).ToList();
             List<JogoNuvem> nuvem;
-            try { nuvem = await JogosDaNuvemAsync(); }
+            try { nuvem = await JogosDaNuvemAsync(semCache); }
             catch (Exception ex) when (RedeFalhou(ex))
             {
                 foreach (var l in Ambiente.Estado.Jogos.ToArray()) EsperarInternet(l.Id);
@@ -150,7 +187,7 @@ namespace GameModeSync
                 {
                     var ativo=grupo.FirstOrDefault(n=>Ambiente.Jogo(n.Id)!=null) ?? grupo.FirstOrDefault(n=>n.PerfilDe==null);
                     if (ativo==null) continue;
-                    var item=Avaliar(ativo,Ambiente.Jogo(ativo.Id));
+                    var item=Avaliar(ativo,Ambiente.Jogo(ativo.Id), semCache);
                     item.Perfis=grupo.ToList();
                     lista.Add(item);
                 }
@@ -211,11 +248,10 @@ namespace GameModeSync
             return null;
         }
 
-        public EstadoJogo Avaliar(JogoNuvem n, JogoLocal l)
+        public EstadoJogo Avaliar(JogoNuvem n, JogoLocal l, bool semCache = true)
         {
             if (l == null) return new EstadoJogo { Id = n.Id, Nome = n.Nome, Nuvem = n, Situacao = Situacao.NaoLigado, Detalhe = L.T("Não está ligado a nenhuma pasta deste aparelho.") };
-            l.NomeConhecido = n.Nome;
-            var r = Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa);
+            var r = Pastas.Olhar(l.Pasta,l.IgnorarStates,l.Mapa, semCache);
             var (s, d) = Decidir(l, r, n);
             return new EstadoJogo { Id = n.Id, Nome = n.Perfil == null ? n.Nome : n.Nome + " · " + n.Perfil, Nuvem = n, Local = l, Retrato = r, Situacao = s, Detalhe = d };
         }
@@ -389,14 +425,14 @@ namespace GameModeSync
             var (n,et)=await LerJogoAsync(cartao);
             if ((pokemon?n.DestinoPokemon:n.DestinoDs)==jogo) return;
             if (pokemon) n.DestinoPokemon=jogo; else n.DestinoDs=jogo;
-            await Provedor.GravarAsync(CJogo(cartao),Json.Bytes(n),et);
+            await GravarJogoAsync(CJogo(cartao),Json.Bytes(n),et);
         }
 
         public async Task<string> CriarJogoSoNaNuvemAsync(string nome)
         {
             var id = Guid.NewGuid().ToString("N").Substring(0, 12);
             var j = new JogoNuvem { Id = id, Nome = nome, Automatico = true, CriadoUtc = DateTime.UtcNow, Formato = 2 };
-            await Provedor.GravarAsync(CJogo(id), Json.Bytes(j), "");
+            await GravarJogoAsync(CJogo(id), Json.Bytes(j), "");
             Reg.Info(L.F("Jogo criado só na nuvem: \"{0}\"", nome));
             return id;
         }
@@ -458,8 +494,8 @@ namespace GameModeSync
                 if (e != null) return (null, e);
                 var id = Guid.NewGuid().ToString("N").Substring(0, 12);
                 var j = new JogoNuvem { Id = id, Nome = nome, Automatico = true, CriadoUtc = DateTime.UtcNow };
-                await Provedor.GravarAsync(CJogo(id), Json.Bytes(j), "");
-                await LigarLocalAsync(id, pasta, processos);
+                await GravarJogoAsync(CJogo(id), Json.Bytes(j), "");
+                await LigarLocalAsync(id, pasta, processos, j.Nome);
                 Reg.Info(L.F("Jogo criado: \"{0}\" com a pasta {1}", nome, pasta));
                 return (id, null);
             }
@@ -488,7 +524,7 @@ namespace GameModeSync
                     if (!MapaPastas.Usuarios(j.Atual).Contains(filtro.Usuario) || !MapaPastas.Perfis(pasta).Contains(Path.TrimEndingDirectorySeparator(Path.GetFullPath(pasta))))
                         return L.T("Escolha o perfil do Eden na aba Switch.");
                 }
-                await LigarLocalAsync(id, pasta, processos,mapa);
+                await LigarLocalAsync(id, pasta, processos, j.Nome, mapa);
             }
             finally { _cadastro.Release(); }
             Reg.Info(L.F("\"{0}\" ligado à pasta {1}", j.Nome, pasta));
@@ -511,18 +547,20 @@ namespace GameModeSync
             catch (Exception ex) { return L.F("Não consegui tirar da nuvem: {0}", ex.Message); }
             await AvisarMudancaAsync(id, 0);
             Ambiente.Mudar(s => s.Jogos.RemoveAll(x => x.Id == id));
+            InvalidarJogos();
             Reg.Info(L.F("\"{0}\" excluído da nuvem (foi para a lixeira; os saves dos aparelhos não foram mexidos)", j?.Nome ?? id));
             return null;
         }
 
-        async Task LigarLocalAsync(string id, string pasta, IEnumerable<string> processos,string mapa=null)
+        async Task LigarLocalAsync(string id, string pasta, IEnumerable<string> processos, string nome, string mapa=null)
         {
             var cheia = Path.GetFullPath(pasta);
             Ambiente.Mudar(s =>
             {
                 s.Jogos.RemoveAll(x => x.Id == id);
-                s.Jogos.Add(new JogoLocal { Id = id, PerfilAtivo=id, Principal=id, Mapa=mapa, Pasta = cheia, Processos = processos?.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToList() ?? new() });
+                s.Jogos.Add(new JogoLocal { Id = id, NomeConhecido=nome, PerfilAtivo=id, Principal=id, Mapa=mapa, Pasta = cheia, Processos = processos?.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToList() ?? new() });
             });
+            InvalidarJogos();
             var la = new LocalAparelho { Aparelho = EsteAparelho, NomeAparelho = Ambiente.Estado.NomeAparelho, Pasta = cheia, VistoUtc = DateTime.UtcNow };
             try { await Provedor.GravarAsync($"jogos/{id}/locais/{EsteAparelho}.json", Json.Bytes(la), null); } catch (Exception ex) { Reg.Erro(L.F("Não consegui anotar a pasta na nuvem: {0}", ex.Message)); }
             // a anotação "pelo nome" feita por outro aparelho já foi usada
@@ -534,6 +572,7 @@ namespace GameModeSync
         public async Task DesligarAsync(string id)
         {
             Ambiente.Mudar(s => s.Jogos.RemoveAll(x => x.Id == id));
+            InvalidarJogos();
             try { await Provedor.ApagarAsync($"jogos/{id}/locais/{EsteAparelho}.json"); } catch { }
             Reg.Info(L.F("Jogo {0} desligado deste aparelho (nada foi apagado)", id));
         }
@@ -557,6 +596,7 @@ namespace GameModeSync
             }
             catch (Exception ex) { return L.F("Não consegui ler a nuvem: {0}", ex.Message); }
             _bloqueio = default;
+            InvalidarJogos();
             Reg.Info(L.F("Aparelho tirado da lista: {0}", aparelhoId));
             return null;
         }
@@ -573,7 +613,7 @@ namespace GameModeSync
                 if (j == null) return L.T("Esse jogo não existe na nuvem.");
                 if (!string.IsNullOrWhiteSpace(nome)) j.Nome = nome.Trim();
                 if (automatico != null) j.Automatico = automatico.Value;
-                try { await Provedor.GravarAsync(CJogo(id), Json.Bytes(j), et); return null; }
+                try { await GravarJogoAsync(CJogo(id), Json.Bytes(j), et); return null; }
                 catch (ConflitoNaNuvemException) { await Task.Delay(300); }
             }
             return L.T("Outro aparelho está mexendo neste jogo agora. Tente de novo.");
@@ -747,7 +787,7 @@ namespace GameModeSync
                 if (Minha is { } vm) n.VersaoApp = vm.ToString(3);
                 ct.ThrowIfCancellationRequested();
                 if (causa == "dormir" && EmuladorAberto(l) != null) return new(true,"");
-                try { await Provedor.GravarAsync(CJogo(n.Id), Json.Bytes(n), et, ct); gravou = true; }
+                try { await GravarJogoAsync(CJogo(n.Id), Json.Bytes(n), et, ct); gravou = true; }
                 catch (ConflitoNaNuvemException) { return Falha(n, L.T("Outro aparelho enviou este jogo ao mesmo tempo. Nada foi perdido: sincronize de novo para ver quem ficou.")); }
 
                 GravarBase(l.Id, num, l.Mapa != null ? ret.Arquivos : Filtrar(l,arquivos));   // com mapa: a base é o que está NESTA pasta (os jogos que ficaram só na nuvem não contam)
@@ -837,7 +877,7 @@ namespace GameModeSync
                     n.Formato = 2;
                     if (Minha is { } vm) n.VersaoApp = vm.ToString(3);
                     ct.ThrowIfCancellationRequested();
-                    try { await Provedor.GravarAsync(CJogo(n.Id), Json.Bytes(n), et, ct); gravou = true; }
+                    try { await GravarJogoAsync(CJogo(n.Id), Json.Bytes(n), et, ct); gravou = true; }
                     catch (ConflitoNaNuvemException) { await Task.Delay(400, ct); continue; }   // outro aparelho gravou junto: tenta de novo
                     await LimparPacotesAsync(n);
                     await AvisarMudancaAsync(n.Id, num);
@@ -935,7 +975,7 @@ namespace GameModeSync
                     n.Formato = 2;
                     if (Minha is { } vm) n.VersaoApp = vm.ToString(3);
                     ct.ThrowIfCancellationRequested();
-                    try { await Provedor.GravarAsync(CJogo(n.Id), Json.Bytes(n), et, ct); gravou = true; }
+                    try { await GravarJogoAsync(CJogo(n.Id), Json.Bytes(n), et, ct); gravou = true; }
                     catch (ConflitoNaNuvemException) { await Task.Delay(400, ct); continue; }
                     await LimparPacotesAsync(n);
                     await AvisarMudancaAsync(n.Id, num);
@@ -1329,7 +1369,7 @@ namespace GameModeSync
                     return L.F("Já tem {0} versões guardadas para sempre. Tire uma antes.", ParaSempreMaximo);
                 if (paraSempre != null) v.ParaSempre = paraSempre.Value;
                 if (nota != null) { nota = nota.Trim(); v.Nota = nota.Length == 0 ? null : nota.Length > 200 ? nota[..200] : nota; }
-                try { await Provedor.GravarAsync(CJogo(id), Json.Bytes(j), et); return null; }
+                try { await GravarJogoAsync(CJogo(id), Json.Bytes(j), et); return null; }
                 catch (ConflitoNaNuvemException) { await Task.Delay(300); }
             }
             return L.T("Outro aparelho está mexendo neste jogo agora. Tente de novo.");

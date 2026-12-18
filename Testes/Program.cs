@@ -60,6 +60,7 @@ static class Program
         try
         {
             await Basico();
+            await EstadoRapidoTeste();
             await DavSimulado.Testar(Conferir);
             await StatesTeste();
             await PerfisTeste();
@@ -147,6 +148,101 @@ static class Program
     static string Ler(string pasta, string nome) { var f = Path.Combine(pasta, nome); return File.Exists(f) ? File.ReadAllText(f) : null; }
     static async Task<Situacao> Sit(Aparelho a, string id) => (await a.M.VerTodosAsync()).First(e => e.Id == id).Situacao;
 
+    static async Task EstadoRapidoTeste()
+    {
+        Console.WriteLine("Decky e listas rápidas (0.14.1)");
+        var (origem, _, _) = Montar();
+        var nomes = Enumerable.Range(1, 9).Select(i => "Jogo " + i).ToArray();
+        foreach (var nome in nomes.Reverse()) await origem.M.CriarJogoSoNaNuvemAsync(nome);
+        await origem.M.Provedor.GravarAsync("jogos/ruim/jogo.json", [123], "");
+        var prov = new ProvedorTeste(origem.M.Provedor) { Atraso = 40 };
+        var lista = await new Motor(origem.M.Ambiente, prov).JogosDaNuvemAsync();
+        Conferir(prov.Pico is > 1 and <= 6 && lista.Select(j => j.Nome).SequenceEqual(nomes),
+            "Até seis leituras simultâneas, em ordem por nome mesmo com um JSON quebrado");
+
+        var (pc, deck, _) = Montar();
+        var contador = new ProvedorTeste(pc.M.Provedor);
+        pc.M = new Motor(pc.M.Ambiente, contador);
+        Escrever(pc.Saves, "save", "aaaa");
+        var (id, _) = await pc.M.CriarJogoAsync("Teste", pc.Saves);
+        await pc.M.SincronizarAsync(id);
+        await deck.M.LigarAsync(id, deck.Saves);
+        await deck.M.SincronizarAsync(id);
+        await pc.M.MudouNaNuvemAsync();
+        var primeira = (await pc.M.VerTodosAsync()).Single();
+        primeira.Nuvem.Nome = "Alterado só na tela";
+        var antes = contador.Leituras;
+        Conferir((await pc.M.VerTodosAsync()).Single().Nome == "Teste" && contador.Leituras == antes + 1,
+            "Lista isolada por leitor e só uma consulta ao bilhete");
+        await pc.M.AlterarAsync(id, automatico: false);
+        Conferir(!(await pc.M.VerTodosAsync()).Single().Nuvem.Automatico,
+            "Gravação local invalida a lista mesmo sem mudança no bilhete");
+        await pc.M.AlterarAsync(id, automatico: true);
+        await pc.M.VerTodosAsync();
+        Escrever(deck.Saves, "save", "bbbb");
+        await deck.M.SincronizarAsync(id);
+        Conferir(await Sit(pc, id) == Situacao.Baixar && await pc.M.MudouNaNuvemAsync(),
+            "Bilhete de outro aparelho atualiza a lista sem consumir o aviso do automático");
+        await pc.M.SincronizarAsync(id);
+
+        var arquivo = Path.Combine(pc.Saves, "save");
+        var data = DateTime.UtcNow.AddMinutes(-2);
+        File.SetLastWriteTimeUtc(arquivo, data);
+        string Sha() => Pastas.Olhar(pc.Saves, semCache: false).Arquivos.Single().Sha256;
+        var antigo = Sha();
+        Escrever(pc.Saves, "save", "cccc");
+        File.SetLastWriteTimeUtc(arquivo, data.AddSeconds(10));
+        var novo = Sha();
+        Conferir(novo != antigo && novo == Pastas.Hash(arquivo).sha, "Mesmo tamanho e data nova recalculam SHA-256");
+        Escrever(pc.Saves, "save", "dddd");
+        File.SetLastWriteTimeUtc(arquivo, data.AddSeconds(10));
+        Conferir(Sha() == novo && (await pc.M.SincronizarAsync(id)).Ok &&
+            System.Text.Encoding.UTF8.GetString(await pc.M.LerArquivoDaNuvemAsync(id, "save")) == "dddd",
+            "Envio relê o conteúdo mesmo com tamanho e data iguais aos do cache");
+        Conferir((await pc.M.VerTodosAsync()).Single().Nuvem.Atual.Numero == 3 && Sha() != novo,
+            "Envio local aparece na lista e descarta o resumo anterior");
+        var recente = DateTime.UtcNow;
+        File.SetLastWriteTimeUtc(arquivo, recente);
+        var sha = Sha();
+        Escrever(pc.Saves, "save", "eeee");
+        File.SetLastWriteTimeUtc(arquivo, recente);
+        Conferir(sha != Sha(), "Data recente não reutiliza SHA-256 mesmo no mesmo segundo");
+
+        using var nuc = new Nucleo(pc.M.Ambiente, () => null, null);
+        var lento = new ProvedorTeste(pc.M.Provedor) { Atraso = 300 };
+        typeof(Nucleo).GetProperty("Motor").SetValue(nuc, new Motor(pc.M.Ambiente, lento));
+        async Task<System.Text.Json.JsonElement> Estado(bool forcar = false)
+        {
+            var pedido = new Servidor.Pedido { Metodo = "GET", Caminho = "/api/estado" };
+            if (forcar) pedido.Query["forcar"] = "1";
+            var r = await nuc.RotasApi(pedido);
+            return System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(r.Corpo);
+        }
+        var tempo = System.Diagnostics.Stopwatch.StartNew();
+        var inicio = await Estado();
+        var ms = tempo.ElapsedMilliseconds;
+        Conferir(ms < 200 && inicio.GetProperty("atualizando").GetBoolean() &&
+            inicio.GetProperty("jogos")[0].GetProperty("nome").GetString() == "Teste" &&
+            inicio.GetProperty("jogos")[0].GetProperty("cor").GetString() == "cinza",
+            $"Primeira lista local em {ms} ms com 300 ms de espera por leitura");
+        await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => Estado()));
+        var pronto = inicio;
+        while (pronto.GetProperty("atualizando").GetBoolean() && tempo.ElapsedMilliseconds < 5000)
+        {
+            await Task.Delay(30);
+            pronto = await Estado();
+        }
+        Conferir(lento.Leituras == 2 && pronto.GetProperty("jogos")[0].GetProperty("situacao").GetString() == "Enviar"
+            && pronto.GetProperty("atualizadoHa").GetInt32() >= 0, "Pedidos concorrentes compartilham uma atualização");
+        Escrever(pc.Saves, "save", "dddd");
+        Conferir((await Estado(true)).GetProperty("jogos")[0].GetProperty("situacao").GetString() == "EmDia",
+            "Atualização manual aguarda leitura nova");
+        lento.Falha = new TimeoutException();
+        var offline = (await Estado(true)).GetProperty("jogos")[0];
+        Conferir(offline.GetProperty("texto").GetString() == "Esperando internet" &&
+            offline.GetProperty("ultimo").GetString() != null, "Sem rede mantém a última versão e avisa no selo");
+    }
+
     sealed class CancelarZip(System.Threading.CancellationTokenSource c) : IProgress<(int,int,string)>
     {
         public void Report((int,int,string) x) { if (x.Item1 == 1) c.Cancel(); }
@@ -158,7 +254,21 @@ static class Program
         public Exception Falha;
         public bool PerderResposta;
         public string Nome => p.Nome;
-        public Task<Lido> LerAsync(string c,CancellationToken ct=default) => Falha != null ? throw Falha : p.LerAsync(c,ct);
+        public int Atraso, Leituras, Pico;
+        int simultaneas;
+        public async Task<Lido> LerAsync(string c, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref Leituras);
+            var agora = Interlocked.Increment(ref simultaneas);
+            lock (this) Pico = Math.Max(Pico, agora);
+            try
+            {
+                if (Falha != null) throw Falha;
+                if (Atraso > 0) await Task.Delay(Atraso, ct);
+                return await p.LerAsync(c, ct);
+            }
+            finally { Interlocked.Decrement(ref simultaneas); }
+        }
         public async Task<string> GravarAsync(string c,byte[] d,string et,CancellationToken ct=default)
         {
             var resultado = await p.GravarAsync(c,d,et,ct);
@@ -803,7 +913,7 @@ static class Program
                 var r = await http.SendAsync(req);
                 return System.Text.Json.JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement;
             }
-            var e0 = await Api("GET", "/api/estado");
+            var e0 = await Api("GET", "/api/estado?forcar=1");
             var jogo0 = e0.GetProperty("jogos")[0];
             Conferir(e0.GetProperty("ok").GetBoolean() && jogo0.GetProperty("nome").GetString() == "RetroArch" && jogo0.GetProperty("situacao").GetString() == "Baixar", "API: /api/estado lista o jogo deste aparelho com o estado (precisa baixar)");
             Conferir(!(await Api("GET", "/api/estado", "errado")).GetProperty("ok").GetBoolean(), "API: senha errada é recusada");
@@ -817,7 +927,7 @@ static class Program
             Conferir(r2.GetProperty("ok").GetBoolean() && naNuvem.Atual.Numero == 2, "\"Enviar agora\" do plugin: o save do Deck foi para a nuvem");
             await pc.M.SincronizarAsync(id);   // o PC baixa o do Deck primeiro
             Escrever(pc.Saves, "mario.srm", "pc de novo"); await pc.M.SincronizarAsync(id); Escrever(deck.Saves, "mario.srm", "deck de novo");
-            var e1 = await Api("GET", "/api/estado");
+            var e1 = await Api("GET", "/api/estado?forcar=1");
             Conferir(e1.GetProperty("jogos")[0].GetProperty("situacao").GetString() == "Conflito", "Mudou nos dois: o plugin mostra conflito (" + e1.GetProperty("jogos")[0].GetProperty("situacao").GetString() + ")");
             deck.M.TrocarProcessos(id,["retroarch"]);
             const string abrir = "/api/abrindo?exe=Emulation/tools/launchers/retroarch.sh";
