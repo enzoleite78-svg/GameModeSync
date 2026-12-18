@@ -532,11 +532,12 @@ namespace GameModeSync
             return null;
         }
 
-        public async Task<string> JogoDestino(Motor m,bool pokemon)
+        /// <param name="lista">Lista da nuvem já lida (só para mostrar na tela): sem ela, lê a nuvem de novo.</param>
+        public async Task<string> JogoDestino(Motor m,bool pokemon,List<JogoNuvem> lista=null)
         {
             var local=JogoDaPasta(pokemon?_amb.Estado.R4DestinoPokemon:_amb.Estado.R4Destino);
-            if (local!=null && await m.JogoAsync(local)!=null) return local;
-            var jogos=await m.JogosDaNuvemAsync();
+            if (local!=null && (lista!=null ? lista.Any(j=>j.Id==local) : await m.JogoAsync(local)!=null)) return local;
+            var jogos=lista ?? await m.JogosDaNuvemAsync();
             var cartao=jogos.FirstOrDefault(j=>j.Id==_amb.Estado.R4Jogo) ??
                 jogos.FirstOrDefault(j=>j.PerfilDe==null && j.Nome=="Saves do R4");
             var destino=pokemon?cartao?.DestinoPokemon:cartao?.DestinoDs;

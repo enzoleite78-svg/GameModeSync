@@ -87,6 +87,7 @@ static class Program
             await LoginVolta();
             await ExcluirEDuploClique();
             Idiomas();
+            RegistroVolta();
             await CaminhosECopias();
             ProcurarJogosTeste();
             await DetalhesTeste();
@@ -1895,6 +1896,27 @@ static class Program
         Conferir(Directory.GetDirectories(bk).Length == 5 && pc.M.CopiasDe(pc.M.Ambiente.Jogo(id)) == 5, "Número só deste jogo (5) vale por cima do padrão");
         pc.M.TrocarCopias(id, 999);
         Conferir(pc.M.CopiasDe(pc.M.Ambiente.Jogo(id)) == 50, "Número de cópias nunca passa de 50");
+    }
+
+    /// <summary>0.15.2: o registro volta do arquivo quando o app abre de novo (o Android fecha o app toda hora).</summary>
+    static void RegistroVolta()
+    {
+        Console.WriteLine("\n[10b] Registro depois de reabrir");
+        var pasta = Path.Combine(Path.GetTempPath(), "gms-registro-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(pasta);
+        try
+        {
+            var arq = Path.Combine(pasta, "gamemodesync.log");
+            var r1 = new Registro(arq);
+            r1.Info("ligado");
+            r1.Erro("falhou");
+            r1.Transferencia("enviado");
+            File.AppendAllText(arq, "linha quebrada\n");
+            var r2 = new Registro(arq).Ultimas();
+            Conferir(r2.Count == 3 && r2[0].Texto == "ligado" && !r2[0].Problema && r2[1].Problema && r2[2].Transferencia,
+                "Avisos, informações e envios voltam do arquivo; linha estranha é ignorada");
+        }
+        finally { Directory.Delete(pasta, true); }
     }
 
     /// <summary>[10] Todo L.T/L.F do código tem inglês e espanhol, com as mesmas marcas {0}, {1}...</summary>

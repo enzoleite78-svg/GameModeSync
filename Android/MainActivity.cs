@@ -23,7 +23,8 @@ public sealed partial class MainActivity : Activity
     Motor M => App.Motor;
     LinearLayout raiz, corpo, caixa;
     ProgressBar progresso;
-    int aba;
+    ScrollView rolagem;
+    int aba, geracao, carregando;
     bool ocupado, pularUso, nome;
     string foco;
     bool Escuro => (Resources.Configuration.UiMode & UiMode.NightMask) == UiMode.NightYes;
@@ -67,29 +68,45 @@ public sealed partial class MainActivity : Activity
     protected override void OnResume()
     {
         base.OnResume();
-        if (!ocupado) Executar(async () =>
-        {
-            Agendar();
-            bool pedido = Sistema.PedidoBloco;
-            Sistema.PedidoBloco = false;
-            await Desenhar();
-            if (pedido && Uso.Arquivos && M != null) await Todos();
-        });
+        Agendar();
+        bool pedido = Sistema.PedidoBloco;
+        Sistema.PedidoBloco = false;
+        if (ocupado) return;   // a ação em andamento redesenha quando terminar
+        Redesenhar();
+        if (pedido && Uso.Arquivos && M != null) Executar(Todos);
+    }
+
+    // 0.15.2: trocar de aba e mostrar a tela nunca espera uma ação nem a nuvem.
+    async void Redesenhar()
+    {
+        try { await Desenhar(); }
+        catch (Exception ex) { Amb.Registro.Erro(ex.Message); Aviso(ex.Message); }
+    }
+
+    async void Depois(Task t, int g)
+    {
+        try { await t; }
+        catch (Exception ex) when (g == geracao) { Amb.Registro.Erro(ex.Message); Aviso(ex.Message); }
+        catch { }
+    }
+
+    void Carregando(bool sim)
+    {
+        carregando = Math.Max(0, carregando + (sim ? 1 : -1));
+        if (progresso != null) progresso.Visibility = ocupado || carregando > 0 ? ViewStates.Visible : ViewStates.Invisible;
     }
 
     async void Executar(Func<Task> acao)
     {
-        if (ocupado) return;
+        if (ocupado) { Aviso(L.T("Aguarde: ainda trabalhando…")); return; }
         ocupado = true;
         try
         {
-            if (progresso != null) progresso.Visibility = ViewStates.Visible;
+            Carregando(true);
             using var dono = await Task.Run(Amb.TentarSerDono);
             if (dono == null)
             {
                 Aviso(L.T("Outra sincronização está rodando. Tente de novo daqui a pouco."));
-                if (raiz.ChildCount == 0)
-                    raiz.PostDelayed(() => { if (!IsDestroyed && !IsFinishing) Executar(Desenhar); }, 1500);
                 return;
             }
             await acao();
@@ -102,7 +119,7 @@ public sealed partial class MainActivity : Activity
         finally
         {
             ocupado = false;
-            if (progresso != null) progresso.Visibility = ViewStates.Invisible;
+            Carregando(false);
         }
     }
 
@@ -174,6 +191,8 @@ public sealed partial class MainActivity : Activity
     async Task Desenhar()
     {
         if (IsDestroyed || IsFinishing) return;
+        int g = ++geracao;
+        carregando = 0;
         raiz.RemoveAllViews();
         raiz.AddView(new TextView(this) { Text = "GameModeSync", TextSize = 23, Typeface = Typeface.DefaultBold,
             Gravity = GravityFlags.CenterVertical }.ComCor(Destaque, D(18)));
@@ -189,25 +208,27 @@ public sealed partial class MainActivity : Activity
             for (int i = 0; i < nomes.Length; i++)
             {
                 int n = i;
-                var b = Botao(nomes[i], () => { aba = n; return Desenhar(); }, n == aba, linha);
+                var b = Botao(nomes[i], null, n == aba, linha);
+                b.Click += (_,_) => { aba = n; Redesenhar(); };
                 if (aba == n) abas.Post(() => abas.ScrollTo(Math.Max(0,b.Left - D(90)), 0));
             }
         }
         progresso = new ProgressBar(this, null, Android.Resource.Attribute.ProgressBarStyleHorizontal) { Indeterminate = true };
+        progresso.Visibility = ocupado ? ViewStates.Visible : ViewStates.Invisible;
         raiz.AddView(progresso, -1, D(10));
-        var scroll = new ScrollView(this);
+        rolagem = new ScrollView(this);
         corpo = Coluna();
         corpo.SetPadding(D(14), D(4), D(14), D(28));
-        scroll.AddView(corpo);
-        raiz.AddView(scroll, -1, -1);
+        rolagem.AddView(corpo);
+        raiz.AddView(rolagem, -1, -1);
         if (!Uso.Arquivos) { Permissoes(true); return; }
         if (M == null && !Uso.Permitido && !pularUso) { Permissoes(false); return; }
         if (M == null) { Nuvem(); return; }
         if (nome) { Nome(); return; }
         switch (aba)
         {
-            case 0: await Jogos(); break;
-            case 1: await Emuladores(); break;
+            case 0: Depois(Jogos(g), g); break;     // a nuvem chega depois: quem chamou não espera
+            case 1: Depois(Emuladores(g), g); break;
             case 2:
                 Cartao(L.T("Atividade"));
                 foreach (var dia in new Atividade(Amb).Dias())

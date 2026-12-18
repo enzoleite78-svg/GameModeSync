@@ -91,12 +91,12 @@ namespace GameModeSync
         public async Task<List<AparelhoInfo>> AparelhosAsync()
         {
             var r = new List<AparelhoInfo>();
-            foreach (var n in await Provedor.ListarAsync("aparelhos"))
+            var nomes = (await Provedor.ListarAsync("aparelhos")).Where(n => n.EndsWith(".json")).ToList();
+            await Parallel.ForEachAsync(nomes, new ParallelOptions { MaxDegreeOfParallelism = 6 }, async (n, _) =>
             {
-                if (!n.EndsWith(".json")) continue;
-                try { var l = await Provedor.LerAsync("aparelhos/" + n); if (l != null) r.Add(Json.Ler<AparelhoInfo>(l.Dados)); } catch { }
-            }
-            return r;
+                try { var l = await Provedor.LerAsync("aparelhos/" + n); if (l != null) { var a = Json.Ler<AparelhoInfo>(l.Dados); lock (r) r.Add(a); } } catch { }
+            });
+            return r.OrderBy(a => a.Id, StringComparer.Ordinal).ToList();
         }
 
         async Task<(JogoNuvem jogo, string etiqueta)> LerJogoAsync(string id)
@@ -162,15 +162,19 @@ namespace GameModeSync
         public async Task<List<LocalAparelho>> LocaisAsync(string id)
         {
             var r = new List<LocalAparelho>();
-            foreach (var n in await Provedor.ListarAsync($"jogos/{id}/locais"))
+            var nomes = await Provedor.ListarAsync($"jogos/{id}/locais");
+            var lidos = new LocalAparelho[nomes.Count];
+            await Parallel.ForEachAsync(Enumerable.Range(0, nomes.Count), new ParallelOptions { MaxDegreeOfParallelism = 4 }, async (i, _) =>
             {
-                try { var l = await Provedor.LerAsync($"jogos/{id}/locais/{n}"); if (l != null) r.Add(Json.Ler<LocalAparelho>(l.Dados)); } catch { }
-            }
+                try { var l = await Provedor.LerAsync($"jogos/{id}/locais/{nomes[i]}"); if (l != null) lidos[i] = Json.Ler<LocalAparelho>(l.Dados); } catch { }
+            });
+            r.AddRange(lidos.Where(x => x != null));
             return r;
         }
 
         /// <summary>Todos os jogos da nuvem, com a situação neste aparelho. Só lê: não muda nada.</summary>
-        public async Task<List<EstadoJogo>> VerTodosAsync(bool semCache = false)
+        /// <param name="sugestoes">false: não procura as pastas anotadas por outros aparelhos (a lista sai bem mais rápido; ver SugestaoAsync).</param>
+        public async Task<List<EstadoJogo>> VerTodosAsync(bool semCache = false, bool sugestoes = true)
         {
             if (SemRede) return Ambiente.Estado.Jogos.ToArray().Select(Pendente).ToList();
             List<JogoNuvem> nuvem;
@@ -198,16 +202,20 @@ namespace GameModeSync
                 return lista;
             });
             // jogo que não está aqui: outro aparelho já anotou a pasta dele NESTE aparelho? (lido no máximo a cada 5 min por jogo)
-            for (int i = 0; i < r.Count; i++)
+            // 0.15.2: vários ao mesmo tempo (um por um, no celular com o Drive, a lista levava muitos segundos)
+            if (!sugestoes) return r;
+            var soltos = Enumerable.Range(0, r.Count).Where(i => r[i].Situacao == Situacao.NaoLigado).ToList();
+            var achadas = new string[r.Count];
+            await Parallel.ForEachAsync(soltos, new ParallelOptions { MaxDegreeOfParallelism = 6 }, async (i, _) =>
+            {
+                var id = r[i].Id;
+                if (_sugestoes.TryGetValue(id, out var c) && DateTime.UtcNow - c.quando < TimeSpan.FromMinutes(5)) { achadas[i] = c.pasta; return; }
+                try { var s = SugestaoPara(await LocaisAsync(id)); _sugestoes[id] = (s, DateTime.UtcNow); achadas[i] = s; } catch { }
+            });
+            foreach (int i in soltos)
             {
                 var e = r[i];
-                if (e.Situacao != Situacao.NaoLigado) continue;
-                string s = null;
-                if (_sugestoes.TryGetValue(e.Id, out var c) && DateTime.UtcNow - c.quando < TimeSpan.FromMinutes(5)) s = c.pasta;
-                else
-                {
-                    try { s = SugestaoPara(await LocaisAsync(e.Id)); _sugestoes[e.Id] = (s, DateTime.UtcNow); } catch { }
-                }
+                var s = achadas[i];
                 if (s != null)
                     r[i] = new EstadoJogo { Id = e.Id, Nome = e.Nome, Nuvem = e.Nuvem, Situacao = e.Situacao, Sugestao = s,
                         Detalhe = L.F("Outro aparelho já anotou a pasta deste jogo aqui: {0}", s) };
@@ -216,6 +224,13 @@ namespace GameModeSync
         }
 
         readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string pasta, DateTime quando)> _sugestoes = new();
+
+        /// <summary>A pasta que outro aparelho anotou para este jogo NESTE aparelho, ou null (lida no máximo a cada 5 min).</summary>
+        public async Task<string> SugestaoAsync(string id)
+        {
+            if (_sugestoes.TryGetValue(id, out var c) && DateTime.UtcNow - c.quando < TimeSpan.FromMinutes(5)) return c.pasta;
+            try { var s = SugestaoPara(await LocaisAsync(id)); _sugestoes[id] = (s, DateTime.UtcNow); return s; } catch { return null; }
+        }
 
         /// <summary>A pasta que OUTRO aparelho anotou para este aparelho (pelo id ou, para aparelho que ainda não existia, pelo nome).</summary>
         string SugestaoPara(List<LocalAparelho> locais) =>

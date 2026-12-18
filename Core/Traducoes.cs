@@ -20,6 +20,21 @@ namespace GameModeSync
             A("Não misture a nuvem e os saves na mesma pasta.", "Keep cloud storage and saves in separate folders.", "Usa carpetas separadas para la nube y las partidas.");
             A("Feche o RetroArch e o melonDS antes. Estão fechados?", "Close RetroArch and melonDS first. Are they closed?", "Cierra RetroArch y melonDS antes. ¿Están cerrados?");
             A("Vincule suas pastas na aba Emuladores.", "Link your folders on the Emulators tab.", "Vincula tus carpetas en Emuladores.");
+            // 0.15.2 (celular)
+            A("Feche o emulador antes. Está fechado?", "Close the emulator first. Is it closed?", "Cierra el emulador antes. ¿Está cerrado?");
+            A("Carregando os jogos da nuvem…", "Loading games from the cloud…", "Cargando los juegos de la nube…");
+            A("Ligue suas pastas na aba Emuladores ou escolha a pasta de um jogo da nuvem aqui embaixo.", "Link your folders on the Emulators tab or pick the folder of a cloud game below.", "Vincula tus carpetas en Emuladores o elige la carpeta de un juego de la nube aquí abajo.");
+            A("Na nuvem, não neste aparelho ({0})", "In the cloud, not on this device ({0})", "En la nube, no en este dispositivo ({0})");
+            A("Jogos dos outros aparelhos. Para jogar um deles aqui também, escolha a pasta de saves dele neste celular.", "Games from your other devices. To play one here too, pick its save folder on this phone.", "Juegos de tus otros dispositivos. Para jugar uno aquí también, elige su carpeta de partidas en este teléfono.");
+            A("Escolher pasta neste aparelho…", "Choose folder on this device…", "Elegir carpeta en este dispositivo…");
+            A("Outro app…", "Another app…", "Otra app…");
+            A("Qual emulador usa esta pasta?", "Which emulator uses this folder?", "¿Qué emulador usa esta carpeta?");
+            A("Ligar \"{0}\" a esta pasta?\n\n{1}\nEmulador: {2}\n{3}\n\n", "Link \"{0}\" to this folder?\n\n{1}\nEmulator: {2}\n{3}\n\n", "¿Vincular \"{0}\" a esta carpeta?\n\n{1}\nEmulador: {2}\n{3}\n\n");
+            A("A pasta está vazia: o save da nuvem vem para ela.", "The folder is empty: the cloud save will be downloaded into it.", "La carpeta está vacía: la partida de la nube se descargará en ella.");
+            A("A pasta já tem {0} arquivo(s). Se forem diferentes da nuvem, o app pergunta qual fica e faz uma cópia antes de trocar.", "The folder already has {0} file(s). If they differ from the cloud, the app asks which one stays and makes a copy before replacing.", "La carpeta ya tiene {0} archivo(s). Si son distintos de la nube, la app pregunta cuál se queda y hace una copia antes de reemplazar.");
+            A("Desative outras sincronizações nesta pasta. Ligar?", "Turn off other sync apps for this folder. Link it?", "Desactiva otras sincronizaciones en esta carpeta. ¿Vincular?");
+            A("Atenção: esta pasta tem {0} arquivo(s), {1} no total. Parece ter mais que saves (ROMs?). O app sincroniza a pasta INTEIRA.\n\nEscolha só a pasta onde o emulador grava os saves. Usar esta mesmo assim?", "Warning: this folder has {0} file(s), {1} in total. It seems to hold more than saves (ROMs?). The app syncs the WHOLE folder.\n\nPick only the folder where the emulator writes its saves. Use this one anyway?", "Atención: esta carpeta tiene {0} archivo(s), {1} en total. Parece tener más que partidas (¿ROMs?). La app sincroniza la carpeta ENTERA.\n\nElige solo la carpeta donde el emulador guarda las partidas. ¿Usar esta de todos modos?");
+            A("Aguarde: ainda trabalhando…", "Please wait: still working…", "Espera: todavía trabajando…");
             A("Na nuvem", "In the cloud", "En la nube");
             A("Minutos (mínimo 15)", "Minutes (minimum 15)", "Minutos (mínimo 15)");
             A("Copiar registro de erros", "Copy error log", "Copiar registro de errores");

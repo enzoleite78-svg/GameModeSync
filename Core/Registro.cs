@@ -18,7 +18,26 @@ namespace GameModeSync
         readonly LinkedList<Linha> _ultimas = new();
         public event Action<Linha> AoRegistrar;
 
-        public Registro(string arquivo) => _arquivo = arquivo;
+        public Registro(string arquivo)
+        {
+            _arquivo = arquivo;
+            // 0.15.2: o Android fecha o app toda hora; a tela volta a mostrar o que já estava no arquivo
+            try
+            {
+                if (!File.Exists(arquivo)) return;
+                foreach (var t in File.ReadLines(arquivo))
+                {
+                    if (t.Length < 26 || t[19] != ' ' || t[25] != ' ' ||
+                        !DateTime.TryParseExact(t[..19], "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture,
+                            System.Globalization.DateTimeStyles.None, out var quando)) continue;
+                    var tipo = t[20..25];
+                    if (tipo is not ("AVISO" or "INFO " or "ENVIO")) continue;
+                    _ultimas.AddLast(new Linha(quando, tipo == "AVISO", t[26..], tipo == "ENVIO"));
+                    if (_ultimas.Count > 200) _ultimas.RemoveFirst();
+                }
+            }
+            catch { _ultimas.Clear(); }
+        }
 
         public void Transferencia(string texto) => Escrever(false, texto, true);
         public void Info(string texto) => Escrever(false, texto);
@@ -37,7 +56,7 @@ namespace GameModeSync
                 {
                     var fi = new FileInfo(_arquivo);
                     if (fi.Exists && fi.Length > 512 * 1024) File.Move(_arquivo, _arquivo + ".old", true);
-                    File.AppendAllText(_arquivo, $"{l.Quando:yyyy-MM-dd HH:mm:ss} {(problema ? "AVISO" : "INFO ")} {texto}{Environment.NewLine}");
+                    File.AppendAllText(_arquivo, $"{l.Quando:yyyy-MM-dd HH:mm:ss} {(problema ? "AVISO" : transferencia ? "ENVIO" : "INFO ")} {texto}{Environment.NewLine}");
                 }
                 catch { }
             }

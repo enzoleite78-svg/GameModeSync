@@ -109,12 +109,13 @@ namespace GameModeSync
             return locais.Count>0 && locais.Any(f=>f.Contains('/'))!=versao.Arquivos.Any(a=>a.Caminho.Contains('/'));
         }
 
-        public async Task<string> JogoId(Motor m, string topo,bool criar=true)
+        /// <param name="lista">Lista da nuvem já lida (só para mostrar, com criar=false): sem ela, lê a nuvem de novo.</param>
+        public async Task<string> JogoId(Motor m, string topo,bool criar=true,List<JogoNuvem> lista=null)
         {
             var id = topo == "saves" ? _amb.Estado.RetroArchSaves : _amb.Estado.RetroArchStates;
-            if (!string.IsNullOrEmpty(id) && await m.JogoAsync(id) != null) return id;
+            if (!string.IsNullOrEmpty(id) && (lista != null && !criar ? lista.Any(j => j.Id == id) : await m.JogoAsync(id) != null)) return id;
             var palavra = topo == "saves" ? "save" : "state";
-            var jogos = (await m.JogosDaNuvemAsync()).Where(j=>j.PerfilDe==null);
+            var jogos = (lista != null && !criar ? lista : await m.JogosDaNuvemAsync()).Where(j=>j.PerfilDe==null);
             var nome = topo == "saves" ? "RetroArch - Saves" : "RetroArch - States";
             var existente = jogos.FirstOrDefault(j => j.Nome == nome)
                 ?? jogos.FirstOrDefault(j => j.Nome.Contains("retroarch", StringComparison.OrdinalIgnoreCase) && j.Nome.Contains(palavra, StringComparison.OrdinalIgnoreCase));

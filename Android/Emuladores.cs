@@ -19,7 +19,8 @@ public sealed partial class MainActivity
         while (true)
         {
             var pastas = Directory.GetDirectories(pasta).Where(d => !Sobrepoe(d, Raiz + "/Android") &&
-                (File.GetAttributes(d) & FileAttributes.ReparsePoint) == 0).Order().ToList();
+                (File.GetAttributes(d) & FileAttributes.ReparsePoint) == 0)
+                .OrderBy(d => Path.GetFileName(d).StartsWith(".")).ThenBy(d => d, StringComparer.OrdinalIgnoreCase).ToList();   // pastas ocultas no fim
             var nomes = pastas.Select(Path.GetFileName).ToList();
             if (abrir) nomes.AddRange(Directory.GetFiles(pasta).Select(f => "• " + Path.GetFileName(f)));
             if (pasta != Raiz) nomes.Insert(0, "↑  ..");
@@ -40,9 +41,23 @@ public sealed partial class MainActivity
         }
     }
 
-    async Task Emuladores()
+    async Task Emuladores(int g)
     {
         const string saves = Raiz + "/RetroArch/saves", states = Raiz + "/RetroArch/states";
+        var ponte = new PonteRetroArch(Amb, () => M);
+        // 0.15.2: uma leitura só da nuvem (a lista guardada por 2 min) para a aba inteira
+        Carregando(true);
+        string[] ids; string ds, pokemon;
+        try
+        {
+            var m = M;
+            var lista = await Task.Run(() => m.JogosDaNuvemAsync(false));
+            ids = [await ponte.JogoId(m, "saves", false, lista), await ponte.JogoId(m, "states", false, lista)];
+            ds = await App.R4.JogoDestino(m, false, lista);
+            pokemon = await App.R4.JogoDestino(m, true, lista);
+        }
+        finally { if (g == geracao) Carregando(false); }
+        if (g != geracao) return;
         Cartao("RetroArch");
         Texto(L.T("Em Configurações → Diretório, escolha estas pastas para arquivos de jogo salvo e estados de jogo. Em Salvamento, ajuste a gravação automática de SaveRAM para 10 s."));
         Texto(saves + "\n" + states, 13);
@@ -50,19 +65,13 @@ public sealed partial class MainActivity
         {
             Directory.CreateDirectory(saves);
             Directory.CreateDirectory(states);
-            await Desenhar();
+            Redesenhar();
         });
-        var ponte = new PonteRetroArch(Amb, () => M);
-        foreach (string tipo in new[] { "saves", "states" })
-        {
-            string id = await Task.Run(() => ponte.JogoId(M, tipo, false));
-            Vinculo("RetroArch · " + tipo, id, tipo == "saves" ? saves : states, tipo, ponte);
-        }
+        Vinculo("RetroArch · saves", ids[0], saves, "saves", ponte);
+        Vinculo("RetroArch · states", ids[1], states, "states", ponte);
         Cartao("DS · melonDS");
         Texto(L.T("DraStic em breve. Use o melonDS."));
         Texto(L.T("Escolha uma pasta exclusiva de saves .sav, separada das ROMs e dos arquivos .dsv."));
-        string ds = await Task.Run(() => App.R4.JogoDestino(M, false));
-        string pokemon = await Task.Run(() => App.R4.JogoDestino(M, true));
         if (ds == null) Texto(L.T("Escolha a pasta de destino na aba Cartão R4 do PC ou do Deck primeiro."));
         if (pokemon != null && pokemon != ds) Texto(L.T("Use pastas separadas para DS e Pokémon. O app sincroniza a pasta inteira."));
         if (ds != null) Vinculo("melonDS", ds, Raiz + "/melonDS");
