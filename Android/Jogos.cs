@@ -89,6 +89,7 @@ public sealed partial class MainActivity
     {
         Cartao(L.T("Jogos"));
         Botao(L.T("Sincronizar tudo"), Todos, true);
+        Botao(L.T("Adicionar jogo…"), AdicionarJogo);
         if (File.Exists(Sistema.Marcador)) Texto(Sistema.Interrompido, 15, Selo("vermelho"));
         if (!E.Jogos.Any()) Texto(L.T("Ligue suas pastas na aba Emuladores ou escolha a pasta de um jogo da nuvem aqui embaixo."));
     }
@@ -139,6 +140,7 @@ public sealed partial class MainActivity
         if (j.Nuvem?.Atual != null && j.Situacao is Situacao.Conflito or Situacao.Estranho or Situacao.PastaVazia)
             Comparar(j, lista.Pokemon.GetValueOrDefault(j.Id));
         else Botao(L.T("Sincronizar agora"), () => Manual(() => App.Sincronizar(j.Id)));
+        Botao(L.T("Opções…"), () => Opcoes(j));
         if (j.Nuvem?.Anteriores.Count > 0)
             Botao(L.T("Versões"), () =>
             {
@@ -223,12 +225,19 @@ public sealed partial class MainActivity
         }
     }
 
-    async Task LigarDaNuvem(EstadoJogo j)
+    // ---------- escolher pasta + emulador (ligar jogo da nuvem, adicionar jogo novo, trocar pasta) ----------
+    record Escolhida(string Pasta, string Pacote, string NomeApp, int Arquivos);
+
+    string NomeDoApp(string pacote)
     {
-        var sugestao = await Task.Run(() => M.SugestaoAsync(j.Id));
-        if (sugestao != null) Aviso(L.F("Outro aparelho já anotou a pasta deste jogo aqui: {0}", sugestao));
-        var pasta = await Escolher(sugestao is string s && Directory.Exists(s) && s.StartsWith(Raiz + "/") ? s : Raiz);
-        if (pasta == null) return;
+        try { return PackageManager.GetApplicationLabelFormatted(PackageManager.GetApplicationInfo(pacote, 0))?.ToString() ?? pacote; }
+        catch { return pacote; }
+    }
+
+    async Task<Escolhida> EscolherPastaEApp(string inicio, string pacote = null)
+    {
+        var pasta = await Escolher(inicio is string s && Directory.Exists(s) && s.StartsWith(Raiz + "/") ? s : Raiz);
+        if (pasta == null) return null;
         if (E.Provedor == "pasta" && Sobrepoe(pasta, E.ProvedorPasta))
             throw new IOException(L.T("Não misture a nuvem e os saves na mesma pasta."));
         var lista = await Task.Run(() => new DirectoryInfo(pasta).EnumerateFiles("*", SearchOption.AllDirectories).Take(5001).ToList());
@@ -237,19 +246,137 @@ public sealed partial class MainActivity
         // pasta grande demais quase sempre é a das ROMs: avisa antes (o app enviaria tudo para a nuvem)
         bool roms = lista.Any(f => ExtensoesDeRom.Contains(f.Extension.ToLowerInvariant()));
         if ((roms || bytes > 200L * 1024 * 1024 || arquivos > 1000) && !await Perguntar(L.F("Atenção: esta pasta tem {0} arquivo(s), {1} no total. Parece ter mais que saves (ROMs?). O app sincroniza a pasta INTEIRA.\n\nEscolha só a pasta onde o emulador grava os saves. Usar esta mesmo assim?", arquivos > 5000 ? "5000+" : arquivos.ToString(), Pastas.Tamanho(bytes))))
-            return;
-        var pacote = await EscolherApp();
-        if (pacote == null) return;
-        string nomeApp = pacote;
-        try { nomeApp = PackageManager.GetApplicationLabelFormatted(PackageManager.GetApplicationInfo(pacote, 0))?.ToString() ?? pacote; } catch { }
-        if (!await Perguntar(L.F("Ligar \"{0}\" a esta pasta?\n\n{1}\nEmulador: {2}\n{3}\n\n", j.Nome, pasta, nomeApp,
-                arquivos == 0 ? L.T("A pasta está vazia: o save da nuvem vem para ela.") : L.F("A pasta já tem {0} arquivo(s). Se forem diferentes da nuvem, o app pergunta qual fica e faz uma cópia antes de trocar.", arquivos))
+            return null;
+        pacote ??= await EscolherApp();
+        if (pacote == null) return null;
+        return new(pasta, pacote, NomeDoApp(pacote), arquivos);
+    }
+
+    async Task LigarDaNuvem(EstadoJogo j)
+    {
+        var sugestao = await Task.Run(() => M.SugestaoAsync(j.Id));
+        if (sugestao != null) Aviso(L.F("Outro aparelho já anotou a pasta deste jogo aqui: {0}", sugestao));
+        var e = await EscolherPastaEApp(sugestao);
+        if (e == null) return;
+        if (!await Perguntar(L.F("Ligar \"{0}\" a esta pasta?\n\n{1}\nEmulador: {2}\n{3}\n\n", j.Nome, e.Pasta, e.NomeApp,
+                e.Arquivos == 0 ? L.T("A pasta está vazia: o save da nuvem vem para ela.") : L.F("A pasta já tem {0} arquivo(s). Se forem diferentes da nuvem, o app pergunta qual fica e faz uma cópia antes de trocar.", e.Arquivos))
             + L.T("Desative outras sincronizações nesta pasta. Ligar?"))) return;
         await Manual(async () =>
         {
-            var erro = await M.LigarAsync(j.Id, pasta, [pacote]);
+            var erro = await M.LigarAsync(j.Id, e.Pasta, [e.Pacote]);
             if (erro != null) throw new IOException(erro);
             return await App.Sincronizar(j.Id);
         }, true);
+    }
+
+    // ---------- 0.15.3: jogo novo pelo celular ----------
+    Task<string> PedirTexto(string titulo, string valor = "")
+    {
+        var resposta = new TaskCompletionSource<string>();
+        var campo = new Android.Widget.EditText(this) { Text = valor, TextSize = 17 };
+        campo.SetSingleLine(true);
+        campo.SetSelection(campo.Text.Length);
+        var moldura = new Android.Widget.FrameLayout(this);
+        moldura.SetPadding(D(22), D(6), D(22), 0);
+        moldura.AddView(campo);
+        var dlg = new Android.App.AlertDialog.Builder(this).SetTitle(titulo).SetView(moldura)
+            .SetPositiveButton(L.T("Continuar"), (_,_) => resposta.TrySetResult(campo.Text.Trim()))
+            .SetNegativeButton(L.T("Cancelar"), (_,_) => resposta.TrySetResult(null)).Create();
+        dlg.CancelEvent += (_,_) => resposta.TrySetResult(null);
+        dlg.Show();
+        return resposta.Task;
+    }
+
+    async Task AdicionarJogo()
+    {
+        var nome = await PedirTexto(L.T("Nome do jogo (como vai aparecer em todos os aparelhos)"));
+        if (string.IsNullOrWhiteSpace(nome)) return;
+        if (ultima?.Jogos.Any(x => string.Equals(x.Nome, nome, StringComparison.CurrentCultureIgnoreCase)) == true &&
+            !await Perguntar(L.F("Já existe um jogo \"{0}\" na nuvem. Para usar o mesmo save dele, toque em \"Escolher pasta neste aparelho…\" no cartão dele. Criar outro jogo com o mesmo nome mesmo assim?", nome))) return;
+        var e = await EscolherPastaEApp(null);
+        if (e == null) return;
+        if (!await Perguntar(L.F("Criar \"{0}\" na nuvem com esta pasta?\n\n{1}\nEmulador: {2}\n{3} arquivo(s)\n\nO save deste celular vai para a nuvem e os outros aparelhos podem ligar o jogo depois. Desative outras sincronizações nesta pasta.", nome, e.Pasta, e.NomeApp, e.Arquivos))) return;
+        await Manual(async () =>
+        {
+            var (id, erro) = await M.CriarJogoAsync(nome, e.Pasta, [e.Pacote]);
+            if (erro != null) throw new IOException(erro);
+            foco = id;
+            return await App.Sincronizar(id);
+        }, true);
+    }
+
+    // ---------- 0.15.3: opções de um jogo ligado ----------
+    static readonly string[] PacotesDaAbaEmuladores = ["com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32", "me.magnum.melonds"];
+
+    Task<int> EscolherItem(string titulo, string[] itens)
+    {
+        var escolha = new TaskCompletionSource<int>();
+        var dlg = new Android.App.AlertDialog.Builder(this).SetTitle(titulo)
+            .SetNegativeButton(L.T("Cancelar"), (_,_) => escolha.TrySetResult(-1))
+            .SetItems(itens, (_,e) => escolha.TrySetResult(e.Which)).Create();
+        dlg.CancelEvent += (_,_) => escolha.TrySetResult(-1);
+        dlg.Show();
+        return escolha.Task;
+    }
+
+    async Task Opcoes(EstadoJogo j)
+    {
+        var l = j.Local;
+        bool daAba = l.Processos.Any(p => PacotesDaAbaEmuladores.Contains(p));
+        bool auto = j.Nuvem?.Automatico ?? true;
+        var acoes = new List<(string texto, Func<Task> fazer)>();
+        void Acao(string texto, Func<Task> fazer) => acoes.Add((texto, fazer));
+        Acao(L.T("Abrir pasta"), async () => await Escolher(l.Pasta, true));
+        if (!daAba)
+        {
+            Acao(L.T("Trocar pasta…"), async () =>
+            {
+                var e = await EscolherPastaEApp(System.IO.Path.GetDirectoryName(l.Pasta), l.Processos.FirstOrDefault());
+                if (e == null || e.Pasta == l.Pasta) return;
+                if (!await Perguntar(L.F("Trocar a pasta de \"{0}\"?\n\nDe: {1}\nPara: {2}\n\nNada é apagado da pasta antiga. Se a pasta nova tiver saves diferentes da nuvem, o app pergunta qual fica.", j.Nome, l.Pasta, e.Pasta))) return;
+                await Manual(async () =>
+                {
+                    var erro = await M.LigarAsync(j.Id, e.Pasta, l.Processos);
+                    if (erro != null) throw new IOException(erro);
+                    return await App.Sincronizar(j.Id);
+                });
+            });
+            Acao(L.F("Trocar emulador ({0})…", string.Join(", ", l.Processos.Select(NomeDoApp))), async () =>
+            {
+                var pacote = await EscolherApp();
+                if (pacote == null) return;
+                M.TrocarProcessos(j.Id, [pacote]);
+                Aviso(L.F("Emulador: {0}", NomeDoApp(pacote)));
+                ultima = null;
+                await Desenhar();
+            });
+            Acao(L.T("Renomear…"), async () =>
+            {
+                var nome = await PedirTexto(L.T("Novo nome (muda em todos os aparelhos)"), j.Nome);
+                if (string.IsNullOrWhiteSpace(nome) || nome == j.Nome) return;
+                var erro = await Task.Run(() => M.AlterarAsync(j.Id, nome: nome));
+                if (erro != null) throw new IOException(erro);
+                ultima = null;
+                await Desenhar();
+            });
+        }
+        Acao(auto ? L.T("Desligar o automático deste jogo") : L.T("Ligar o automático deste jogo"), async () =>
+        {
+            var erro = await Task.Run(() => M.AlterarAsync(j.Id, automatico: !auto));
+            if (erro != null) throw new IOException(erro);
+            Aviso(auto ? L.T("Automático desligado: este jogo só sincroniza quando você tocar.") : L.T("Automático ligado."));
+            ultima = null;
+            await Desenhar();
+        });
+        if (!daAba)
+            Acao(L.T("Soltar deste aparelho"), async () =>
+            {
+                if (!await Perguntar(L.F("Soltar \"{0}\" deste celular?\n\nNada é apagado: nem a pasta {1}, nem a nuvem. Os outros aparelhos continuam normalmente.", j.Nome, l.Pasta))) return;
+                await M.DesligarAsync(j.Id);
+                ultima = null;
+                await Desenhar();
+            });
+        int n = await EscolherItem(j.Nome + (daAba ? "\n" + L.T("A pasta deste se muda na aba Emuladores.") : ""), acoes.Select(a => a.texto).ToArray());
+        if (n >= 0) await acoes[n].fazer();
     }
 }
