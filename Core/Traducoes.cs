@@ -284,7 +284,7 @@ namespace GameModeSync
             A("Google Drive: esperando você entrar no navegador… (a senha é digitada no site do Google, nunca aqui)",
               "Google Drive: waiting for you to sign in in the browser… (your password is typed on Google's site, never here)",
               "Google Drive: esperando a que inicies sesión en el navegador… (la contraseña se escribe en el sitio de Google, nunca aquí)");
-            A("Conectado ao Google Drive (pasta \"GameModeSync\")", "Connected to Google Drive (folder \"GameModeSync\")", "Conectado a Google Drive (carpeta \"GameModeSync\")");
+            A("Conectado ao Google Drive (pasta \"GameModeHub\")", "Connected to Google Drive (folder \"GameModeHub\")", "Conectado a Google Drive (carpeta \"GameModeHub\")");
             A("Entrar no Google", "Sign in to Google", "Iniciar sesión en Google");
             A("Entrar no Google Drive", "Sign in to Google Drive", "Iniciar sesión en Google Drive");
             A("Entrar com outra conta", "Sign in with another account", "Iniciar sesión con otra cuenta");
@@ -294,9 +294,9 @@ namespace GameModeSync
               "¿Desconectar este dispositivo de Google Drive?\n\nNada se borra (ni en Drive ni las partidas). La sincronización se detiene hasta que inicies sesión de nuevo.");
             A("Desconectado do Google Drive", "Disconnected from Google Drive", "Desconectado de Google Drive");
             A("Agora: {0}", "Now: {0}", "Ahora: {0}");
-            A("Os saves ficam na pasta \"GameModeSync\" do seu Drive (dá para ver pelo navegador). O app só enxerga o que ele mesmo criou. A senha é digitada no site do Google, nunca no app.",
-              "Saves go to the \"GameModeSync\" folder in your Drive (you can see it in the browser). The app only sees what it created itself. Your password is typed on Google's site, never in the app.",
-              "Las partidas van a la carpeta \"GameModeSync\" de tu Drive (puedes verla en el navegador). La app solo ve lo que ella misma creó. La contraseña se escribe en el sitio de Google, nunca en la app.");
+            A("Os saves ficam na pasta \"GameModeHub/Saves\" do seu Drive (dá para ver pelo navegador). O app só enxerga o que ele mesmo criou. A senha é digitada no site do Google, nunca no app.",
+              "Saves go to the \"GameModeHub/Saves\" folder in your Drive (you can see it in the browser). The app only sees what it created itself. Your password is typed on Google's site, never in the app.",
+              "Las partidas van a la carpeta \"GameModeHub/Saves\" de tu Drive (puedes verla en el navegador). La app solo ve lo que ella misma creó. La contraseña se escribe en el sitio de Google, nunca en la app.");
             A("Esta cópia foi compilada sem a chave do Google.", "This copy was built without the Google key.", "Esta copia se compiló sin la clave de Google.");
             A("UMA PASTA", "A FOLDER", "UNA CARPETA");
             A("Dentro dela o GameModeSync cria a pasta \"GameModeSync\". Pode ser uma pasta do Google Drive para computador, OneDrive, Dropbox ou Syncthing (escolha a MESMA nos outros aparelhos), ou só de teste. Trocar não apaga nada.",
@@ -310,9 +310,9 @@ namespace GameModeSync
             A("a pasta {0}", "the folder {0}", "la carpeta {0}");
             A("Cancelar", "Cancel", "Cancelar");
             A("Primeiro passo: onde guardar os saves", "First step: where to keep your saves", "Primer paso: dónde guardar las partidas");
-            A("Google Drive: os saves ficam na pasta \"GameModeSync\" do seu Drive. O app só enxerga o que ele mesmo criou.",
-              "Google Drive: saves go to the \"GameModeSync\" folder in your Drive. The app only sees what it created itself.",
-              "Google Drive: las partidas van a la carpeta \"GameModeSync\" de tu Drive. La app solo ve lo que ella misma creó.");
+            A("Google Drive: os saves ficam na pasta \"GameModeHub/Saves\" do seu Drive. O app só enxerga o que ele mesmo criou.",
+              "Google Drive: saves go to the \"GameModeHub/Saves\" folder in your Drive. The app only sees what it created itself.",
+              "Google Drive: las partidas van a la carpeta \"GameModeHub/Saves\" de tu Drive. La app solo ve lo que ella misma creó.");
             A("Ou uma PASTA: do Google Drive para computador, OneDrive, Dropbox, Syncthing, ou só de teste.",
               "Or a FOLDER: from Google Drive for desktop, OneDrive, Dropbox, Syncthing, or just for testing.",
               "O una CARPETA: de Google Drive para escritorio, OneDrive, Dropbox, Syncthing, o solo de prueba.");
@@ -511,6 +511,7 @@ namespace GameModeSync
             A("Caminho inválido: {0}", "Invalid path: {0}", "Ruta no válida: {0}");
             A("Pasta {0}", "Folder {0}", "Carpeta {0}");
             A("pasta \"{0}\"", "folder \"{0}\"", "carpeta \"{0}\"");
+            A("muda para {0} quando atualizar: {1}", "moves to {0} once updated: {1}", "pasa a {0} cuando se actualice: {1}");
             A("Escolha a pasta da nuvem.", "Choose the cloud folder.", "Elige la carpeta de la nube.");
             A("A pasta da nuvem está ocupada por outro aparelho. Tente de novo.", "The cloud folder is busy with another device. Try again.", "La carpeta de la nube está ocupada por otro dispositivo. Inténtalo de nuevo.");
             A("Não achei na nuvem: {0}", "Not found in the cloud: {0}", "No lo encontré en la nube: {0}");

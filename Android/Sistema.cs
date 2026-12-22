@@ -69,7 +69,7 @@ sealed class CofreAndroid(string arquivo) : ICofre
 
 static partial class Sistema
 {
-    public const string Versao = "0.15.3";
+    public const string Versao = "0.16.0";
     public static Nucleo App { get; private set; }
     public static CofreAndroid Dav { get; private set; }
     public static void Iniciar()

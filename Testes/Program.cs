@@ -70,6 +70,7 @@ static class Program
             await Basico();
             await EstadoRapidoTeste();
             await DavSimulado.Testar(Conferir);
+            await DriveSimulado.Testar(Conferir);
             await StatesTeste();
             await PerfisTeste();
             await PokemonTeste();

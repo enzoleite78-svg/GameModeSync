@@ -1,11 +1,13 @@
 // ======================================================================================================
 //  ARQUIVO: GameModeSync/Core/ProvedorGoogle.cs
-//  A nuvem no GOOGLE DRIVE (API REST v3, sem biblioteca do Google). Tudo fica na pasta "GameModeSync" do Drive do usuário,
+//  A nuvem no GOOGLE DRIVE (API REST v3, sem biblioteca do Google). Tudo fica em "GameModeHub/Saves" no Drive do usuário,
 //  VISÍVEL no navegador (permissão drive.file: o app só enxerga o que ele mesmo criou; o resto do Drive fica de fora).
 //  - Caminhos ("jogos/abc/jogo.json") viram pastas do Drive; os ids das pastas ficam guardados na memória.
 //  - Etiqueta = MD5 do conteúdo (o Drive informa md5Checksum): gravar com etiqueta velha dá ConflitoNaNuvem.
 //  - Apagar = mandar para a LIXEIRA do Drive (dá para recuperar por 30 dias), nunca apagar de vez.
 //  - Envio "resumable" (serve para arquivo grande); repete sozinho em erro passageiro (429/5xx) e renova o login no 401.
+//  - Até a 0.15 a pasta era "GameModeSync", solta no Drive. Ela é MUDADA de lugar inteira (mesmos ids, nada é copiado nem
+//    apagado) quando todos os aparelhos ativos já conhecem o lugar novo; até lá, continua valendo onde está.
 //  - Se houver duas pastas/arquivos com o mesmo nome (dois aparelhos criando ao mesmo tempo), vale o mais antigo.
 // ======================================================================================================
 using System;
@@ -29,7 +31,12 @@ namespace GameModeSync
         const string Api = "https://www.googleapis.com/drive/v3";
         const string ApiEnvio = "https://www.googleapis.com/upload/drive/v3";
         const string TipoPasta = "application/vnd.google-apps.folder";
-        public const string PastaRaiz = "GameModeSync";
+        public const string PastaMae = "GameModeHub";          // a pasta de todos os apps (o launcher usa GameModeHub/Configs)
+        public const string PastaRaiz = "Saves";
+        public const string PastaAntiga = "GameModeSync";      // até a 0.15, direto no Drive
+        /// <summary>A partir desta versão o GameModeSync acha os saves em GameModeHub/Saves.</summary>
+        static readonly Version ConheceNova = new(0, 16, 0);
+        static readonly TimeSpan TentarMudarDeNovo = TimeSpan.FromMinutes(10);
 
         readonly LoginGoogle _login;
         readonly HttpClient _http;
@@ -38,8 +45,15 @@ namespace GameModeSync
 
         public ProvedorGoogle(LoginGoogle login, HttpClient http) { _login = login; _http = http; }
 
+        /// <summary>O id deste aparelho: na hora de mudar a pasta ele não espera por si mesmo.</summary>
+        public string Aparelho { get; init; }
         public string Conta { get; private set; }
-        public string Nome => "Google Drive" + (string.IsNullOrEmpty(Conta) ? "" : " (" + Conta + ")") + ", " + L.F("pasta \"{0}\"", PastaRaiz);
+        volatile bool _naAntiga;
+        DateTime _conferiuUtc;
+        /// <summary>Aparelhos que precisam atualizar antes de a pasta mudar de lugar.</summary>
+        public IReadOnlyList<string> Esperando { get; private set; } = Array.Empty<string>();
+        public string Nome => "Google Drive" + (string.IsNullOrEmpty(Conta) ? "" : " (" + Conta + ")") + ", " + L.F("pasta \"{0}\"", _naAntiga ? PastaAntiga : PastaMae + "/" + PastaRaiz) +
+            (_naAntiga && Esperando.Count > 0 ? " · " + L.F("muda para {0} quando atualizar: {1}", PastaMae + "/" + PastaRaiz, string.Join(", ", Esperando)) : "");
 
         /// <summary>Pergunta ao Drive de quem é a conta (só para mostrar na tela).</summary>
         public async Task<string> LerContaAsync(CancellationToken ct = default)
@@ -157,11 +171,11 @@ namespace GameModeSync
             return pai == null ? null : await AcharAsync(pai, nome, false, ct);
         }
 
-        /// <summary>Id da pasta (dentro de "GameModeSync" no Drive). criar=false: null se não existe.</summary>
+        /// <summary>Id da pasta (dentro de "GameModeHub/Saves" no Drive). criar=false: null se não existe.</summary>
         async Task<string> PastaAsync(string caminho, bool criar, CancellationToken ct)
         {
             var chave = "/" + caminho;
-            if (_pastas.TryGetValue(chave, out var id)) return id;
+            if (_pastas.TryGetValue(chave, out var id) && !HoraDeMudar) return id;
             var atual = await RaizAsync(criar, ct);
             if (atual == null) return null;
             var feito = "";
@@ -183,15 +197,75 @@ namespace GameModeSync
 
         async Task<string> RaizAsync(bool criar, CancellationToken ct)
         {
-            if (_pastas.TryGetValue("/", out var id)) return id;
-            var r = await AcharAsync("root", PastaRaiz, true, ct);
-            if (r == null)
+            if (_pastas.TryGetValue("/", out var id) && !HoraDeMudar) return id;
+            await _mudando.WaitAsync(ct);
+            try
             {
-                if (!criar) return null;
-                r = await CriarPastaAsync("root", PastaRaiz, ct);
+                if (_pastas.TryGetValue("/", out id) && !HoraDeMudar) return id;
+                var mae = await AcharAsync("root", PastaMae, true, ct);
+                var r = mae == null ? null : await AcharAsync(mae.Id, PastaRaiz, true, ct);
+                if (r == null && await AcharAsync("root", PastaAntiga, true, ct) is { } antiga)
+                {
+                    // o id não muda com a pasta: quem já estava com ela aberta continua gravando no lugar certo
+                    _conferiuUtc = DateTime.UtcNow;
+                    _naAntiga = !await MudarAsync(antiga.Id, ct);
+                    return _pastas["/"] = antiga.Id;
+                }
+                if (r == null)
+                {
+                    if (!criar) return null;
+                    mae = await CriarPastaAsync("root", PastaMae, ct);
+                    r = await CriarPastaAsync(mae.Id, PastaRaiz, ct);
+                }
+                if (_pastas.TryGetValue("/", out var era) && era != r.Id) _pastas.Clear();
+                _naAntiga = false; Esperando = Array.Empty<string>();
+                return _pastas["/"] = r.Id;
             }
-            _pastas["/"] = r.Id;
-            return r.Id;
+            finally { _mudando.Release(); }
+        }
+
+        readonly SemaphoreSlim _mudando = new(1, 1);
+        bool HoraDeMudar => _naAntiga && DateTime.UtcNow - _conferiuUtc > TentarMudarDeNovo;
+
+        /// <summary>
+        /// Leva a pasta antiga inteira para GameModeHub/Saves, num pedido só. false = ainda não (algum aparelho dos últimos
+        /// 60 dias não conhece o lugar novo, ou o Drive recusou): tudo continua funcionando na antiga.
+        /// </summary>
+        async Task<bool> MudarAsync(string antiga, CancellationToken ct)
+        {
+            try
+            {
+                Esperando = await AtrasadosAsync(antiga, ct);
+                if (Esperando.Count > 0) return false;
+                var mae = await CriarPastaAsync("root", PastaMae, ct);
+                if (await AcharAsync(mae.Id, PastaRaiz, true, ct) is { } ja) return ja.Id == antiga;   // outro aparelho chegou antes
+                string pais = "";
+                using (var d = await Json(() => new HttpRequestMessage(HttpMethod.Get, $"{Api}/files/{antiga}?fields=parents"), ct))
+                    if (d.RootElement.TryGetProperty("parents", out var p)) pais = string.Join(",", p.EnumerateArray().Select(x => x.GetString()).Where(x => x != mae.Id));
+                var url = $"{Api}/files/{antiga}?fields=id&addParents={Uri.EscapeDataString(mae.Id)}" + (pais == "" ? "" : "&removeParents=" + Uri.EscapeDataString(pais));
+                using var r = await Enviar(() => new HttpRequestMessage(HttpMethod.Patch, url)
+                { Content = new StringContent(JsonSerializer.Serialize(new { name = PastaRaiz }), Encoding.UTF8, "application/json") }, ct);
+                return true;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException) { return false; }
+        }
+
+        /// <summary>Quem ainda procura a pasta no lugar antigo. O que não dá para ler conta como atrasado.</summary>
+        async Task<List<string>> AtrasadosAsync(string antiga, CancellationToken ct)
+        {
+            var r = new List<string>();
+            if (await AcharAsync(antiga, "aparelhos", true, ct) is not { } pasta) return r;
+            foreach (var f in (await FilhosAsync(pasta.Id, null, ct)).Where(f => f.Nome.EndsWith(".json") && f.Nome != Aparelho + ".json"))
+            {
+                AparelhoInfo a = null;
+                using (var resp = await Enviar(() => new HttpRequestMessage(HttpMethod.Get, $"{Api}/files/{f.Id}?alt=media"), ct))
+                    try { a = GameModeSync.Json.Ler<AparelhoInfo>(await resp.Content.ReadAsByteArrayAsync(ct)); } catch (JsonException) { }
+                if (a != null && DateTime.UtcNow - a.VistoUtc > TimeSpan.FromDays(60)) continue;
+                // o launcher não diz a versão: a primeira que usa esta nuvem já conhece os dois lugares
+                if (a?.Programa == "GameModeLauncher" || Version.TryParse(a?.Versao, out var v) && v >= ConheceNova) continue;
+                r.Add(string.IsNullOrWhiteSpace(a?.Nome) ? f.Nome[..Math.Min(8, f.Nome.Length)] : a.Nome);
+            }
+            return r;
         }
 
         async Task<Item> CriarPastaAsync(string pai, string nome, CancellationToken ct)
@@ -204,7 +278,8 @@ namespace GameModeSync
                 var corpo = JsonSerializer.Serialize(new { name = nome, mimeType = TipoPasta, parents = new[] { pai } });
                 using var d = await Json(() => new HttpRequestMessage(HttpMethod.Post, Api + "/files?fields=id")
                 { Content = new StringContent(corpo, Encoding.UTF8, "application/json") }, ct);
-                return new Item(d.RootElement.GetProperty("id").GetString(), nome, TipoPasta, null);
+                // dois aparelhos podem criar ao mesmo tempo: vale a mais antiga para os dois
+                return await AcharAsync(pai, nome, true, ct) ?? new Item(d.RootElement.GetProperty("id").GetString(), nome, TipoPasta, null);
             }
             finally { _criando.Release(); }
         }

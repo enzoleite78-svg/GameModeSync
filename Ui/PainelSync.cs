@@ -618,7 +618,7 @@ namespace GameModeSync.Ui
                     else if (!login.Conectado) aviso = L.T("Google Drive: precisa entrar de novo (aba Configurações → Onde guardar).");
                     else
                     {
-                        var g = new ProvedorGoogle(login, Http);
+                        var g = new ProvedorGoogle(login, Http) { Aparelho = e.Aparelho };
                         Motor = new Motor(Ambiente, g);
                         _ = g.LerContaAsync().ContinueWith(_ => Dispatcher.BeginInvoke(() => { if (Motor?.Provedor == g) MostrarNuvem(TextoNuvem(g.Nome)); }));
                     }
@@ -668,7 +668,7 @@ namespace GameModeSync.Ui
                 return;
             }
             Ambiente.Mudar(s => s.Provedor = "google");
-            Ambiente.Registro.Info(L.T("Conectado ao Google Drive (pasta \"GameModeSync\")"));
+            Ambiente.Registro.Info(L.T("Conectado ao Google Drive (pasta \"GameModeHub\")"));
             MontarMotor();
             if (_aba == Aba.Configuracoes) AbrirAba(Aba.Configuracoes);
             await Atualizar();
@@ -1368,7 +1368,7 @@ namespace GameModeSync.Ui
         {
             var p = new StackPanel();
             p.Children.Add(Estilo.Txt(L.T("Primeiro passo: onde guardar os saves"), 16, Estilo.Texto, true));
-            p.Children.Add(Estilo.Txt("\n• " + L.T("Google Drive: os saves ficam na pasta \"GameModeSync\" do seu Drive. O app só enxerga o que ele mesmo criou.") + "\n• " +
+            p.Children.Add(Estilo.Txt("\n• " + L.T("Google Drive: os saves ficam na pasta \"GameModeHub/Saves\" do seu Drive. O app só enxerga o que ele mesmo criou.") + "\n• " +
                 L.T("Ou uma PASTA: do Google Drive para computador, OneDrive, Dropbox, Syncthing, ou só de teste."), 13, Estilo.Fraco));
             var entrar = Estilo.Botao(L.T("Entrar no Google Drive"), () => EntrarGoogle(null), true);
             entrar.IsEnabled = ChaveDoApp.Ler() != null;
@@ -1700,7 +1700,7 @@ namespace GameModeSync.Ui
             Window w = null;
 
             p.Children.Add(Estilo.Txt("\nGOOGLE DRIVE", 13, Estilo.Texto, true));
-            p.Children.Add(Estilo.Txt(L.T("Os saves ficam na pasta \"GameModeSync\" do seu Drive (dá para ver pelo navegador). O app só enxerga o que ele mesmo criou. A senha é digitada no site do Google, nunca no app.")
+            p.Children.Add(Estilo.Txt(L.T("Os saves ficam na pasta \"GameModeHub/Saves\" do seu Drive (dá para ver pelo navegador). O app só enxerga o que ele mesmo criou. A senha é digitada no site do Google, nunca no app.")
                 + (login == null ? "\n⚠ " + L.T("Esta cópia foi compilada sem a chave do Google.") : ""), 13, Estilo.Fraco));
             var entrar = Estilo.Botao(est.Provedor == "google" && login?.Conectado == true ? L.T("Entrar com outra conta") : L.T("Entrar no Google Drive"), () => EntrarGoogle(w), true);
             entrar.IsEnabled = login != null;

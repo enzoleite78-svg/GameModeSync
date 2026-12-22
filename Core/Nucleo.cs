@@ -72,7 +72,7 @@ namespace GameModeSync
                 {
                     if (Login == null) AvisoNuvem = L.T("Google Drive escolhido, mas esta cópia do GameModeSync foi compilada sem a chave do Google.");
                     else if (!Login.Conectado) AvisoNuvem = L.T("Google Drive: precisa entrar de novo (aba Configurações → Onde guardar).");
-                    else { var g = new ProvedorGoogle(Login, Http); Motor = new Motor(Ambiente, g); _ = g.LerContaAsync().ContinueWith(_ => Mudou?.Invoke()); }
+                    else { var g = new ProvedorGoogle(Login, Http) { Aparelho = e.Aparelho }; Motor = new Motor(Ambiente, g); _ = g.LerContaAsync().ContinueWith(_ => Mudou?.Invoke()); }
                 }
             }
             catch (Exception ex) { Ambiente.Registro.Erro(L.F("Não consegui abrir a nuvem: {0}", ex.Message)); }

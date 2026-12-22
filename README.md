@@ -31,7 +31,7 @@ Guarda os saves dos seus jogos e emuladores **na sua própria conta do Google Dr
 
 Você joga no PC, continua no Steam Deck, passa pelo 3DS... e o save vai junto. Sem copiar arquivo na mão, sem pendrive, sem medo de perder progresso.
 
-- ☁️ **A nuvem é sua.** Os saves ficam no **seu** Google Drive, numa pasta só do GameModeSync (ou numa pasta qualquer: HD externo, Syncthing...). Nenhum servidor nosso no meio.
+- ☁️ **A nuvem é sua.** Os saves ficam no **seu** Google Drive, na pasta `GameModeHub/Saves` (ou numa pasta qualquer: HD externo, Syncthing...). Nenhum servidor nosso no meio.
 - 🔄 **Automático no PC e no Deck.** Sincroniza sozinho de tempos em tempos e **na hora em que você fecha o emulador**. Quando outro aparelho manda um save novo, os outros ficam sabendo em segundos.
 - 🧠 **Esperto com conflitos.** Se você jogou em dois lugares, ele **pergunta** qual vale. Se cada lado mudou um arquivo diferente, junta os dois sozinho.
 - 🕰️ **Máquina do tempo.** Guarda as **10 últimas versões** de cada jogo na nuvem, mais as que você marcar "para sempre" (com notas, tipo *"antes do chefe final"*). Voltar é um clique.
@@ -103,7 +103,7 @@ Em **Jogos**, confira primeiro os alertas. A comparação mostra as duas versõe
 
 ```mermaid
 flowchart LR
-    PC["🖥️ PC (Windows)"] <--> NUVEM(("☁️ Seu Google Drive<br/>pasta GameModeSync"))
+    PC["🖥️ PC (Windows)"] <--> NUVEM(("☁️ Seu Google Drive<br/>pasta GameModeHub/Saves"))
     DECK["🎮 Steam Deck"] <--> NUVEM
     PC <-. "rede de casa" .-> N3DS["🔺 3DS"]
     PC <-. "rede de casa" .-> NSW["🔴 Switch"]
