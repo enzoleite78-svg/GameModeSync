@@ -4,6 +4,8 @@
 //  - Uma cópia por pasta de dados: abrir de novo só mostra a janela que já está aberta (escondida ou não).
 //  - "--minimizado" (usado ao abrir com o Windows): começa só com o ícone perto do relógio.
 //  - Fechar a janela: se a opção estiver ligada, ela só se esconde e o automático continua; "Sair" no ícone fecha de vez.
+//  - "--sincronizar" (usado pelo GameModeLauncher): faz a vistoria geral sem abrir a janela. Com o app já aberto, quem
+//    pede é o evento "GameModeSync.Sincronizar.<marca>"; o launcher usa o evento e só abre o programa se ele estiver fechado.
 //  - "--reaberto" (depois de atualizar): espera a cópia antiga terminar de fechar.
 //  - O Hospedeiro dá à tela: iniciar com o Windows (InicioWindows), notificações (balão do ícone) e Atualizar (Atualizador).
 //  Dados: Ambiente.PastaPadrao() — a mesma pasta que o GameModeHub vai usar quando juntar. Teste em cópia separada:
@@ -29,7 +31,7 @@ namespace GameModeSync.App
         [STAThread]
         public static int Main(string[] args)
         {
-            bool minimizado = args.Contains("--minimizado"), reaberto = args.Contains("--reaberto");
+            bool minimizado = args.Contains("--minimizado"), reaberto = args.Contains("--reaberto"), sincronizar = args.Contains("--sincronizar");
             var amb = new Ambiente(Ambiente.PastaPadrao(), "GameModeSync " + Versao);
             amb.VersaoApp = VersaoNumero;
             L.Usar(amb.Estado.Idioma);
@@ -38,10 +40,12 @@ namespace GameModeSync.App
             // ---- uma cópia só: a segunda chama a primeira e sai ----
             using var unico = new Mutex(false, "GameModeSync.Janela." + marca);
             using var chamar = new EventWaitHandle(false, EventResetMode.AutoReset, "GameModeSync.Mostrar." + marca);
+            using var pedido = new EventWaitHandle(false, EventResetMode.AutoReset, "GameModeSync.Sincronizar." + marca);
             bool primeiro;
             try { primeiro = unico.WaitOne(reaberto ? 20000 : 0); } catch (AbandonedMutexException) { primeiro = true; }
             if (!primeiro)
             {
+                if (sincronizar) pedido.Set();
                 if (!minimizado) chamar.Set();
                 return 0;
             }
@@ -125,6 +129,10 @@ namespace GameModeSync.App
             // ---- outra cópia pediu para mostrar ----
             var ouvir = new Thread(() => { while (!saindo) { if (chamar.WaitOne(1000) && !saindo) app.Dispatcher.BeginInvoke(Mostrar); } }) { IsBackground = true };
             ouvir.Start();
+            // ---- o GameModeLauncher pediu para sincronizar (evento, ou --sincronizar ao abrir) ----
+            var atender = new Thread(() => { while (!saindo) { if (pedido.WaitOne(1000) && !saindo) app.Dispatcher.BeginInvoke(() => _ = painel.SincronizarTudo(true)); } }) { IsBackground = true };
+            atender.Start();
+            if (sincronizar) pedido.Set();
 
             InicioWindows.ConferirCaminho();
             var foto = Environment.GetEnvironmentVariable("GMS_FOTO");   // só para teste: fotografa as telas e fecha
