@@ -1675,6 +1675,19 @@ namespace GameModeSync.Ui
             w.ShowDialog();
         }
 
+        /// <summary>Atende os pedidos de troca de registro do GameModeLauncher (Core/PedidosTroca.cs) e atualiza a lista.</summary>
+        public async Task AtenderTrocas()
+        {
+            int n = await PedidosTroca.AtenderAsync(Ambiente, async p =>
+            {
+                if (Motor is not { } m) return new(FimTroca.Recusado, L.T("O GameModeSync ainda não está conectado à nuvem. Abra ele e confira."));
+                if (!_ocupados.Add(p.Atual)) return new(FimTroca.Recusado, L.T("Outra sincronização está rodando. Tente de novo daqui a pouco."));
+                try { return await m.TrocarRegistroAsync(p.Atual, p.Novo, p.Nome); }
+                finally { _ocupados.Remove(p.Atual); }
+            });
+            if (n > 0) try { await Atualizar(); } catch (Exception ex) { Ambiente.Registro.Erro(L.F("Erro na tela: {0}", ex.Message)); }
+        }
+
         /// <summary>Volta o texto da nuvem ao normal depois da vistoria.</summary>
         void MontarMotorTexto() { if (Motor != null) MostrarNuvem(TextoNuvem(Motor.Provedor.Nome)); }
 

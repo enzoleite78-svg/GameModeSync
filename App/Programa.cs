@@ -6,6 +6,8 @@
 //  - Fechar a janela: se a opção estiver ligada, ela só se esconde e o automático continua; "Sair" no ícone fecha de vez.
 //  - "--sincronizar" (usado pelo GameModeLauncher): faz a vistoria geral sem abrir a janela. Com o app já aberto, quem
 //    pede é o evento "GameModeSync.Sincronizar.<marca>"; o launcher usa o evento e só abre o programa se ele estiver fechado.
+//  - "--trocar-pasta" (usado pelo GameModeLauncher): passa a pasta de um jogo para outro registro, sem abrir a janela. Com o
+//    app já aberto, a segunda cópia deixa o pedido, avisa pelo evento "GameModeSync.Trocar.<marca>" e sai. Contrato em Core/PedidosTroca.cs.
 //  - "--reaberto" (a 0.16.0 e anteriores abrem assim depois de se atualizar): espera a cópia antiga terminar de fechar.
 //  - O Hospedeiro dá à tela: iniciar com o Windows (InicioWindows), notificações (balão do ícone) e Atualizar (Atualizador, pelo GameModeHub).
 //  Dados: Ambiente.PastaPadrao() — a mesma pasta que o GameModeHub vai usar quando juntar. Teste em cópia separada:
@@ -14,6 +16,7 @@
 using System;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
@@ -25,11 +28,11 @@ namespace GameModeSync.App
 {
     public static class Programa
     {
-        public const string Versao = "0.16.1 beta";
-        public static readonly Version VersaoNumero = new(0, 16, 1);
+        public const string Versao = "0.16.2 beta";
+        public static readonly Version VersaoNumero = new(0, 16, 2);
         /// <summary>
         /// A versão que os outros aparelhos conferem: quem tem uma mais velha PARA de sincronizar. Só sobe quando muda o que é
-        /// gravado na nuvem, junto com Deck e Android. A 0.16.1 só mudou o botão Atualizar do Windows, então continua 0.16.0.
+        /// gravado na nuvem, junto com Deck e Android. A 0.16.1 (botão Atualizar) e a 0.16.2 (--trocar-pasta) só mudaram o Windows, então continua 0.16.0.
         /// </summary>
         static readonly Version VersaoMotor = new(0, 16, 0);
 
@@ -42,6 +45,17 @@ namespace GameModeSync.App
             L.Usar(amb.Estado.Idioma);
             var marca = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(amb.Pasta.ToLowerInvariant())))[..16];
 
+            // ---- pedido de troca do GameModeLauncher: nunca abre a janela ----
+            bool trocar = args.Contains(PedidosTroca.Argumento);
+            PedidoTroca troca = null;
+            if (trocar)
+            {
+                minimizado = true;
+                (var codigo, troca) = PedidosTroca.DaLinha(args);
+                if (codigo == null) return 2;
+                if (troca == null) { PedidosTroca.Responder(amb, codigo, new(FimTroca.Recusado, L.T("Pedido de troca inválido. Nada mudou."))); return 2; }
+            }
+
             // ---- uma cópia só: a segunda chama a primeira e sai ----
             using var unico = new Mutex(false, "GameModeSync.Janela." + marca);
             using var chamar = new EventWaitHandle(false, EventResetMode.AutoReset, "GameModeSync.Mostrar." + marca);
@@ -50,10 +64,16 @@ namespace GameModeSync.App
             try { primeiro = unico.WaitOne(reaberto ? 20000 : 0); } catch (AbandonedMutexException) { primeiro = true; }
             if (!primeiro)
             {
+                if (trocar) return Repassar(amb, troca, marca);
                 if (sincronizar) pedido.Set();
                 if (!minimizado) chamar.Set();
                 return 0;
             }
+
+            using var trocas = new EventWaitHandle(false, EventResetMode.AutoReset, "GameModeSync.Trocar." + marca);
+            PedidosTroca.Anunciar(amb, VersaoNumero);
+            if (trocar) PedidosTroca.Deixar(amb, troca);
+            trocas.Set();   // atende este e o que uma cópia fechada no meio tenha deixado
 
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.DispatcherUnhandledException += (_, e) =>
@@ -140,6 +160,15 @@ namespace GameModeSync.App
             atender.Start();
             if (sincronizar) pedido.Set();
 
+            // ---- o GameModeLauncher pediu para trocar o registro de uma pasta ----
+            var trocador = new Thread(() =>
+            {
+                while (!saindo)
+                    try { if (trocas.WaitOne(1000) && !saindo) app.Dispatcher.InvokeAsync(painel.AtenderTrocas).Task.Unwrap().Wait(); }
+                    catch (Exception ex) { if (!saindo) amb.Registro.Erro(L.F("Erro: {0}", ex.GetBaseException().Message)); }
+            }) { IsBackground = true };
+            trocador.Start();
+
             InicioWindows.ConferirCaminho();
             var foto = Environment.GetEnvironmentVariable("GMS_FOTO");   // só para teste: fotografa as telas e fecha
             if (!string.IsNullOrEmpty(foto)) janela.Loaded += async (_, _) => { await painel.Fotografar(foto); Sair(); };
@@ -147,6 +176,19 @@ namespace GameModeSync.App
             app.MainWindow = janela;
             if (!minimizado) janela.Show();
             return app.Run();
+        }
+
+        /// <summary>Deixa o pedido para a cópia que já está aberta. Se ela for de uma versão que não conhece a troca, responde "recusado".</summary>
+        static int Repassar(Ambiente amb, PedidoTroca troca, string marca)
+        {
+            for (int i = 0; i < 20; i++)   // a outra pode estar abrindo neste instante
+            {
+                if (EventWaitHandle.TryOpenExisting("GameModeSync.Trocar." + marca, out var aviso))
+                    using (aviso) { PedidosTroca.Deixar(amb, troca); aviso.Set(); return 0; }
+                Thread.Sleep(100);
+            }
+            PedidosTroca.Responder(amb, troca.Pedido, new(FimTroca.Recusado, L.T("O GameModeSync aberto é de outra versão. Feche ele (ícone perto do relógio, Sair) e tente de novo.")));
+            return 3;
         }
 
         /// <summary>O ícone do app (perto do relógio e na janela): bolinha verde-azulada com duas setas de sincronizar.</summary>

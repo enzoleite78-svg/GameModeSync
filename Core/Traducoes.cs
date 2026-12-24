@@ -9,6 +9,24 @@ namespace GameModeSync
     {
         static Traducoes()
         {
+            // 0.16.2 (trocar de registro a pedido do GameModeLauncher)
+            A("Pedido de troca inválido. Nada mudou.", "Invalid switch request. Nothing changed.", "Solicitud de cambio no válida. No cambió nada.");
+            A("Atualize o GameModeSync antes de trocar. Nada mudou.", "Update GameModeSync before switching. Nothing changed.", "Actualiza GameModeSync antes de cambiar. No cambió nada.");
+            A("Este jogo usa perfis de save. Troque pelo próprio GameModeSync.", "This game uses save profiles. Switch it in GameModeSync itself.", "Este juego usa perfiles de partida. Cámbialo en el propio GameModeSync.");
+            A("Esse registro é usado por outro aparelho ou emulador (3DS, Switch, RetroArch, R4 ou Fulldex). Troque pelo próprio GameModeSync.", "That entry is used by another device or emulator (3DS, Switch, RetroArch, R4 or Fulldex). Switch it in GameModeSync itself.", "Ese registro lo usa otro dispositivo o emulador (3DS, Switch, RetroArch, R4 o Fulldex). Cámbialo en el propio GameModeSync.");
+            A("Esse registro já está ligado a outra pasta deste aparelho.", "That entry is already linked to another folder on this device.", "Ese registro ya está vinculado a otra carpeta de este dispositivo.");
+            A("Já existe um registro \"{0}\" na nuvem. Escolha ele na lista ou use outro nome.", "There is already an entry \"{0}\" in the cloud. Pick it from the list or use another name.", "Ya existe un registro \"{0}\" en la nube. Elígelo en la lista o usa otro nombre.");
+            A("A pasta de saves deste jogo não pode ser usada agora. Confira no GameModeSync.", "This game's save folder can't be used right now. Check it in GameModeSync.", "La carpeta de partidas de este juego no se puede usar ahora. Revísala en GameModeSync.");
+            A("Feche o {0} antes de trocar. Nada mudou.", "Close {0} before switching. Nothing changed.", "Cierra {0} antes de cambiar. No cambió nada.");
+            A("A pasta {0} passou do registro {1} para \"{2}\" ({3}). Nada foi apagado.", "Folder {0} moved from entry {1} to \"{2}\" ({3}). Nothing was deleted.", "La carpeta {0} pasó del registro {1} a \"{2}\" ({3}). No se borró nada.");
+            A("Não consegui trocar agora. Nada mudou: o jogo continua no registro de antes.", "Couldn't switch right now. Nothing changed: the game stays on its previous entry.", "No se pudo cambiar ahora. No cambió nada: el juego sigue en el registro anterior.");
+            A("Agora os saves ficam em \"{0}\".", "Saves are now kept in \"{0}\".", "Ahora las partidas se guardan en \"{0}\".");
+            A("Agora os saves ficam em \"{0}\", mas os daqui são diferentes dos da nuvem. Abra o GameModeSync e escolha qual fica.", "Saves are now kept in \"{0}\", but the ones here differ from the cloud. Open GameModeSync and choose which one stays.", "Ahora las partidas se guardan en \"{0}\", pero las de aquí son distintas de las de la nube. Abre GameModeSync y elige cuál se queda.");
+            A("Agora os saves ficam em \"{0}\", mas ainda não sincronizou. Confira no GameModeSync.", "Saves are now kept in \"{0}\", but they haven't synced yet. Check GameModeSync.", "Ahora las partidas se guardan en \"{0}\", pero aún no se sincronizó. Revisa GameModeSync.");
+            A("O pedido de troca demorou demais e foi cancelado. Peça de novo.", "The switch request took too long and was cancelled. Ask again.", "La solicitud de cambio tardó demasiado y se canceló. Pídela de nuevo.");
+            A("Não consegui terminar a troca. Confira no GameModeSync.", "Couldn't finish the switch. Check GameModeSync.", "No se pudo terminar el cambio. Revisa GameModeSync.");
+            A("O GameModeSync aberto é de outra versão. Feche ele (ícone perto do relógio, Sair) e tente de novo.", "The running GameModeSync is a different version. Close it (icon near the clock, Exit) and try again.", "El GameModeSync abierto es de otra versión. Ciérralo (icono junto al reloj, Salir) e inténtalo de nuevo.");
+            A("O GameModeSync ainda não está conectado à nuvem. Abra ele e confira.", "GameModeSync isn't connected to the cloud yet. Open it and check.", "GameModeSync aún no está conectado a la nube. Ábrelo y revísalo.");
             A("Emulador", "Emulator", "Emulador");
             A("Acesso a todos os arquivos", "All files access", "Acceso a todos los archivos");
             A("Para ler e gravar saves, permita o acesso e volte ao app. As pastas Android/data continuam bloqueadas.", "Allow access to read and write saves, then return to the app. Android/data remains blocked.", "Permite el acceso para leer y escribir partidas y vuelve a la app. Android/data sigue bloqueada.");
