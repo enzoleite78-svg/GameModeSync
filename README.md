@@ -266,7 +266,7 @@ O leitor de Pokémon é próprio. Referências sobre [saves da geração 4](http
 
 <div align="center">
 
-**GameModeSync** é um projeto de **e_Almeida25**, irmão do [GameModeHub](https://github.com/enzoleite78-svg/GameModeHub-Desktop) — mas funciona sozinho.<br/>
+**GameModeSync** é um projeto de **e_Almeida25**, irmão do [GameModeHub](https://github.com/enzoleite78-svg/GameModeHub) — mas funciona sozinho.<br/>
 Código escrito do zero, com ajuda de IA. Em beta: teste com calma e conte o que achou! 🎮
 
 </div>
