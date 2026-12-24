@@ -1354,14 +1354,31 @@ namespace GameModeSync.Ui
             await AtualizarApp(_nova);
         }
 
+        bool _indoParaHub;
+
+        /// <summary>0.16.1: quem baixa e troca o .exe é o GameModeHub. Aqui: avisar, esperar a sincronização, abrir o Hub e fechar.</summary>
         async Task AtualizarApp(Atualizacao a)
         {
-            if (Host?.Atualizar == null) return;
-            if (!Estilo.Perguntar(Dono, L.T("Atualizar"), L.F("Atualizar o GameModeSync de {0} para {1}?\n\nO app baixa a versão nova do GitHub, confere se o arquivo chegou perfeito (SHA-256), guarda o .exe antigo ao lado (GameModeSync.exe.anterior) e abre de novo. Os seus jogos, saves e o login não mudam.", Host.Versao, a.Versao))) return;
-            if (_ocupados.Count > 0 || _cicloRodando) { Estilo.Avisar(Dono, L.T("Atualizar"), L.T("Uma sincronização está rodando. Tente de novo daqui a pouco."), true); return; }
-            MostrarNuvem(L.F("Baixando a versão {0}…", a.Versao));
-            var erro = await Host.Atualizar(a);
-            if (erro != null) { MontarMotor(); Estilo.Avisar(Dono, L.T("Atualizar"), erro, true); }
+            if (Host?.Atualizar == null || _indoParaHub) return;
+            bool temHub = Host.TemHub?.Invoke() == true;
+            if (!Estilo.Perguntar(Dono, L.T("Atualizar"), temHub
+                ? L.F("Atualizar o GameModeSync de {0} para {1}?\n\nQuem atualiza é o GameModeHub. O GameModeSync termina a sincronização que estiver rodando, abre o GameModeHub e fecha. Os seus jogos, saves e o login não mudam.", Host.Versao, a.Versao)
+                : L.F("Já saiu a versão {0}, e quem atualiza é o GameModeHub. Ele não foi encontrado neste PC.\n\nAbrir a página para baixar o GameModeHub? O GameModeSync continua aberto.", a.Versao))) return;
+            _indoParaHub = true;
+            _relogio.Stop(); _vigia.Stop();   // nenhuma sincronização automática nova enquanto espera
+            FimHub fim;
+            try
+            {
+                if (temHub) MostrarNuvem(L.T("Esperando a sincronização terminar para abrir o GameModeHub…"));
+                fim = await Host.Atualizar(() => _ocupados.Count > 0 || _cicloRodando || _vistoriando, AbrirSite);
+            }
+            catch (Exception ex) { Ambiente.Registro.Erro(ex.Message); fim = FimHub.NaoAbriu; }
+            if (fim == FimHub.Fechou) return;
+            _indoParaHub = false;
+            _relogio.Start(); _vigia.Start();
+            MontarMotorTexto();
+            if (fim == FimHub.Ocupado) Estilo.Avisar(Dono, L.T("Atualizar"), L.T("Uma sincronização está rodando. Tente de novo daqui a pouco."), true);
+            else if (fim == FimHub.NaoAbriu) Estilo.Avisar(Dono, L.T("Atualizar"), L.T("Não consegui abrir o GameModeHub. Abra ele você mesmo para atualizar; o GameModeSync continua aberto."), true);
         }
 
         UIElement CartaoBoasVindas()

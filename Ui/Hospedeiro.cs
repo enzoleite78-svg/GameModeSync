@@ -1,7 +1,7 @@
 // ======================================================================================================
 //  ARQUIVO: GameModeSync/Ui/Hospedeiro.cs
 //  O que o PROGRAMA que mostra o PainelSync sabe fazer e a tela não: iniciar com o Windows, notificação do Windows
-//  (ícone perto do relógio) e atualizar o próprio .exe. O app separado (GameModeSync/App) preenche tudo; quando a tela
+//  (ícone perto do relógio) e atualizar pelo GameModeHub. O app separado (GameModeSync/App) preenche tudo; quando a tela
 //  entrar no GameModeHub, ele preenche só o que quiser (o que ficar null some das Configurações).
 // ======================================================================================================
 using System;
@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 namespace GameModeSync.Ui
 {
     /// <summary>Uma versão nova encontrada no GitHub.</summary>
-    public sealed record Atualizacao(string Versao, string UrlExe, string UrlSomas, string Pagina);
+    public sealed record Atualizacao(string Versao, string Pagina);
 
     public sealed class Hospedeiro
     {
@@ -27,7 +27,9 @@ namespace GameModeSync.Ui
 
         /// <summary>Procura versão nova (null = não há ou não deu para ver).</summary>
         public Func<Task<Atualizacao>> ProcurarAtualizacao { get; init; }
-        /// <summary>Baixa, confere o SHA-256, guarda o .exe antigo e abre o novo. Devolve o erro (ou não volta: o app reinicia).</summary>
-        public Func<Atualizacao, Task<string>> Atualizar { get; init; }
+        /// <summary>O GameModeHub está neste PC? (é ele que baixa e troca o .exe)</summary>
+        public Func<bool> TemHub { get; init; }
+        /// <summary>Espera "ocupado" virar false, abre o Hub e fecha este programa; sem o Hub, abre a página dele (abrirPagina) e continua.</summary>
+        public Func<Func<bool>, Action<string>, Task<FimHub>> Atualizar { get; init; }
     }
 }

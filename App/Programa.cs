@@ -6,8 +6,8 @@
 //  - Fechar a janela: se a opção estiver ligada, ela só se esconde e o automático continua; "Sair" no ícone fecha de vez.
 //  - "--sincronizar" (usado pelo GameModeLauncher): faz a vistoria geral sem abrir a janela. Com o app já aberto, quem
 //    pede é o evento "GameModeSync.Sincronizar.<marca>"; o launcher usa o evento e só abre o programa se ele estiver fechado.
-//  - "--reaberto" (depois de atualizar): espera a cópia antiga terminar de fechar.
-//  - O Hospedeiro dá à tela: iniciar com o Windows (InicioWindows), notificações (balão do ícone) e Atualizar (Atualizador).
+//  - "--reaberto" (a 0.16.0 e anteriores abrem assim depois de se atualizar): espera a cópia antiga terminar de fechar.
+//  - O Hospedeiro dá à tela: iniciar com o Windows (InicioWindows), notificações (balão do ícone) e Atualizar (Atualizador, pelo GameModeHub).
 //  Dados: Ambiente.PastaPadrao() — a mesma pasta que o GameModeHub vai usar quando juntar. Teste em cópia separada:
 //  pasta "data" ao lado do .exe (ou GMS_DADOS), GMS_RUN_TESTE=1 e GMS_VERSAO_TESTE. GMS_FOTO fotografa as telas e fecha.
 // ======================================================================================================
@@ -25,15 +25,20 @@ namespace GameModeSync.App
 {
     public static class Programa
     {
-        public const string Versao = "0.16.0 beta";
-        public static readonly Version VersaoNumero = new(0, 16, 0);
+        public const string Versao = "0.16.1 beta";
+        public static readonly Version VersaoNumero = new(0, 16, 1);
+        /// <summary>
+        /// A versão que os outros aparelhos conferem: quem tem uma mais velha PARA de sincronizar. Só sobe quando muda o que é
+        /// gravado na nuvem, junto com Deck e Android. A 0.16.1 só mudou o botão Atualizar do Windows, então continua 0.16.0.
+        /// </summary>
+        static readonly Version VersaoMotor = new(0, 16, 0);
 
         [STAThread]
         public static int Main(string[] args)
         {
             bool minimizado = args.Contains("--minimizado"), reaberto = args.Contains("--reaberto"), sincronizar = args.Contains("--sincronizar");
             var amb = new Ambiente(Ambiente.PastaPadrao(), "GameModeSync " + Versao);
-            amb.VersaoApp = VersaoNumero;
+            amb.VersaoApp = VersaoMotor;
             L.Usar(amb.Estado.Idioma);
             var marca = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(amb.Pasta.ToLowerInvariant())))[..16];
 
@@ -92,7 +97,8 @@ namespace GameModeSync.App
                     bandeja.ShowBalloonTip(8000, titulo, texto.Length > 240 ? texto[..240] + "…" : texto, Forms.ToolTipIcon.Info);
                 }),
                 ProcurarAtualizacao = Atualizador.Procurar,
-                Atualizar = a => Atualizador.Instalar(a, () => app.Dispatcher.Invoke(Sair)),
+                TemHub = Atualizador.TemHub,
+                Atualizar = (ocupado, abrirPagina) => Atualizador.Atualizar(amb, ocupado, abrirPagina, Sair),
             };
 
             painel = new PainelSync(amb, host);

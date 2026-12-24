@@ -71,6 +71,7 @@ static class Program
             await EstadoRapidoTeste();
             await DavSimulado.Testar(Conferir);
             await DriveSimulado.Testar(Conferir);
+            await HubSimulado.Rodar(_raiz, Conferir);
             await StatesTeste();
             await PerfisTeste();
             await PokemonTeste();
