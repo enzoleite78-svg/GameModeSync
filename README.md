@@ -90,7 +90,7 @@ Em **Jogos**, confira primeiro os alertas. A comparação mostra as duas versõe
 
 | Aparelho | Como conversa com o GameModeSync | O que dá para fazer |
 |---|---|---|
-| 🖥️ **PC com Windows** | App `GameModeSync.exe` (portátil, não precisa instalar) | Tudo: jogos, emuladores, versões, conflitos, servidor da rede de casa |
+| 🖥️ **PC com Windows** | App `GameModeSync.exe`, baixado e atualizado pelo [GameModeHub](https://github.com/enzoleite78-svg/GameModeHub/releases/latest) | Tudo: jogos, emuladores, versões, conflitos, servidor da rede de casa |
 | 🎮 **Steam Deck / Linux** | App com janela + **serviço que roda também no Modo Jogo** + **plugin do Decky** | Sincroniza sozinho, ao fechar o emulador e pelo menu "…" (Enviar agora / Baixar agora) |
 | 🔺 **Nintendo 3DS** | App **GameModeSync do 3DS** pela rede de casa (saves exportados pelo **Checkpoint**) | O save vai **direto para a nuvem**; o Azahar/Citra do PC e do Deck baixam de lá. Para jogar no 3DS, você traz o mais novo pelo app |
 | 🔴 **Nintendo Switch** | App **GameModeSync do Switch** pela rede de casa | O save vai **direto para a nuvem** ("Saves do Switch"). Para jogar, traz o mais novo e restaura pelo **JKSV** |
@@ -158,16 +158,18 @@ Em **Configurações**, ligue o automático e permita notificações para ver os
 
 ## ⬇ Instalar
 
-Tudo está na página de [**lançamentos**](https://github.com/enzoleite78-svg/GameModeSync/releases).
+**Windows:** pelo [**GameModeHub**](https://github.com/enzoleite78-svg/GameModeHub/releases/latest). **Steam Deck, Android, 3DS e Switch:** na página de [**lançamentos**](https://github.com/enzoleite78-svg/GameModeSync/releases/latest).
 
 <details open>
 <summary><b>🖥️ Windows</b></summary>
 
-1. Baixe o `GameModeSync.exe` e abra (não precisa instalar; o Windows pode avisar por ser um programa novo).
+1. Baixe o [**GameModeHub**](https://github.com/enzoleite78-svg/GameModeHub/releases/latest), abra e escolha o **GameModeSync** (o Windows pode avisar por ser um programa novo).
 2. Em **Configurações → Onde guardar**, entre no **Google Drive**.
 3. Clique em **🔍 Procurar jogos neste PC** ou **+ Adicionar jogo**.
 
-O próprio app avisa quando tem versão nova.
+O próprio app avisa quando tem versão nova, e o GameModeHub faz a troca.
+
+**Já usa a 0.16.0 ou uma versão anterior?** Ela não avisa mais das versões novas. Baixe o GameModeHub uma vez e atualize por ele: seus saves e configurações continuam os mesmos.
 </details>
 
 <details open>
