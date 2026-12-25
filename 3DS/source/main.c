@@ -1,5 +1,5 @@
 // =====================================================================================================================
-//  GameModeSync 3DS  (versao 0.8)
+//  GameModeSync 3DS  (versao 0.9)
 // ---------------------------------------------------------------------------------------------------------------------
 //  O QUE E
 //    Programa "homebrew" (.3dsx) para o Nintendo 3DS. Leva os backups de save do Checkpoint para o PC (onde o app

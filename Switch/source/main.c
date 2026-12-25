@@ -1,5 +1,5 @@
 // =====================================================================================================================
-//  GameModeSync Switch  (versao 0.2)            ARQUIVO: main.c
+//  GameModeSync Switch  (versao 0.3)            ARQUIVO: main.c
 // ---------------------------------------------------------------------------------------------------------------------
 //  O QUE E
 //    Programa homebrew (.nro) para o Nintendo Switch desbloqueado. Mostra os jogos que tem save e, com um botao, manda o save para
